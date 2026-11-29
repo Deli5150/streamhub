@@ -1,6 +1,6 @@
 {
   "name": "streamhub",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "All-in-one desktop viewer for Twitch, YouTube, Kick and Rumble",
   "main": "./out/main/index.js",
   "private": true,

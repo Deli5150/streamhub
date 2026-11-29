@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDownIcon, BookmarkCheckIcon, BookmarkIcon, CheckIcon, ChevronLeftIcon, ExternalLinkIcon, ListPlusIcon, ListVideoIcon, ListXIcon, Loader2Icon, PictureInPicture2Icon, PlayIcon, RadioIcon, UsersIcon, XIcon } from 'lucide-react'
+import { ArrowUpDownIcon, BookmarkCheckIcon, BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, ListPlusIcon, ListVideoIcon, ListXIcon, Loader2Icon, PictureInPicture2Icon, PlayIcon, RadioIcon, UsersIcon, XIcon } from 'lucide-react'
 import type { Channel, ChannelPageData, ChannelPlaylist, LiveInfo, MediaCategory, MediaItem } from '@shared/types'
-import { channelPageUrl } from '@shared/urls'
+import { channelPageUrl, shortEmbedUrl } from '@shared/urls'
 import { useChannelBrowse, type ChannelBrowse } from '../lib/channelBrowse'
 import { groupOf } from '../lib/combined'
 import { progressFraction, progressKey, resumePosition, useVodProgress, withStartTime } from '../lib/vodProgress'
@@ -122,6 +122,28 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
       return clipSort === 'newest' ? tb - ta : ta - tb
     })
   }, [page, clipSort, clipWindow])
+
+  // A Short steps up and down through the Shorts tab as it's listed, like the YouTube app (#25),
+  // asking for more before the last one.
+  const shortIndex = playing?.kind === 'short' ? clips.findIndex((m) => m.id === playing.id) : -1
+  const shortsNav: ShortsNav | undefined =
+    shortIndex < 0
+      ? undefined
+      : {
+          prev: shortIndex > 0 ? () => setPlaying(clips[shortIndex - 1]) : undefined,
+          next: shortIndex < clips.length - 1 ? () => setPlaying(clips[shortIndex + 1]) : undefined,
+          position: `${shortIndex + 1} / ${clips.length}${page?.cursors.clips ? '+' : ''}`
+        }
+  const nearEnd = shortIndex >= 0 && shortIndex >= clips.length - 3 && Boolean(page?.cursors.clips) && !loadingMore
+  // Once per batch, so a failed load isn't retried over and over.
+  const askedAt = useRef(-1)
+  useEffect(() => {
+    if (!nearEnd || askedAt.current === clips.length) return
+    askedAt.current = clips.length
+    void loadMore('clips')
+    // Only when a Short near the end comes up; loadMore is a new function every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearEnd, shortIndex, clips.length])
 
   const openVideoMenu = (e: React.MouseEvent, m: MediaItem): void => {
           const item = savedVideo(channel, m)
@@ -359,7 +381,15 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
         )}
       </div>
 
-      {playing && <PlayerModal channel={channel} item={playing} onClose={() => setPlaying(null)} />}
+      {playing && (
+        <PlayerModal
+          key={playing.id}
+          channel={channel}
+          item={playing}
+          onClose={() => setPlaying(null)}
+          shorts={playing.kind === 'short' ? shortsNav : undefined}
+        />
+      )}
       {menu.element}
       {videoMenu.element}
     </div>
@@ -677,8 +707,16 @@ function MediaGrid({
   )
 }
 
+/** Previous and next for a Short, through the channel's Shorts. */
+interface ShortsNav {
+  prev?: () => void
+  next?: () => void
+  /** "3 / 30+" */
+  position: string
+}
+
 /** Centered player over a blurred backdrop; resumes where you left off and keeps saving progress. */
-function PlayerModal({ channel, item, onClose }: { channel: Channel; item: MediaItem; onClose(): void }): React.JSX.Element {
+function PlayerModal({ channel, item, onClose, shorts }: { channel: Channel; item: MediaItem; onClose(): void; shorts?: ShortsNav }): React.JSX.Element {
   const key = progressKey(channel.platform, item.id)
   const [startAt] = useState(() => resumePosition(key))
   const lastTime = useRef(startAt)
@@ -699,10 +737,27 @@ function PlayerModal({ channel, item, onClose }: { channel: Channel; item: Media
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowUp' && shorts?.prev) {
+        e.preventDefault()
+        shorts.prev()
+      } else if (e.key === 'ArrowDown' && shorts?.next) {
+        e.preventDefault()
+        shorts.next()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, shorts])
+
+  // Scrolling over the backdrop moves between Shorts, one per scroll (a trackpad sends a burst).
+  const lastWheel = useRef(0)
+  const onWheel = (e: React.WheelEvent): void => {
+    if (!shorts || Math.abs(e.deltaY) < 20 || Date.now() - lastWheel.current < 600) return
+    lastWheel.current = Date.now()
+    if (e.deltaY > 0) shorts.next?.()
+    else shorts.prev?.()
+  }
+  const src = item.playUrl ? (short ? shortEmbedUrl(item.playUrl, item.id) : item.playUrl) : undefined
 
   // Casting to a TV: the TV plays the video from where it's got to here.
   const castUrl = item.playUrl ?? item.hlsUrl
@@ -715,7 +770,7 @@ function PlayerModal({ channel, item, onClose }: { channel: Channel; item: Media
   }
 
   return (
-    <div role="presentation" onClick={onClose} className="no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-8 backdrop-blur-xl">
+    <div role="presentation" onClick={onClose} onWheel={onWheel} className="no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-8 backdrop-blur-xl">
       <div
         onClick={(e) => e.stopPropagation()}
         onMouseEnter={() => setHover(true)}
@@ -732,11 +787,11 @@ function PlayerModal({ channel, item, onClose }: { channel: Channel; item: Media
         </button>
         {cast ? (
           <CastingView cast={cast} />
-        ) : item.playUrl ? (
+        ) : src ? (
           <WebView
-            key={item.playUrl}
+            key={src}
             platform={channel.platform}
-            src={withStartTime(item.playUrl, startAt)}
+            src={withStartTime(src, startAt)}
             resumeAt={startAt}
             onProgress={onProgress}
             seek={seek}
@@ -763,6 +818,29 @@ function PlayerModal({ channel, item, onClose }: { channel: Channel; item: Media
           </div>
         )}
       </div>
+      {shorts && (
+        <div onClick={(e) => e.stopPropagation()} className="absolute top-1/2 right-8 flex -translate-y-1/2 flex-col items-center gap-3">
+          <button
+            type="button"
+            onClick={shorts.prev}
+            disabled={!shorts.prev}
+            title="Previous Short (↑)"
+            className="flex size-11 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/75 disabled:opacity-30"
+          >
+            <ChevronUpIcon className="size-5 text-white" strokeWidth={2.25} />
+          </button>
+          <span className="text-small-strong text-white/80 tabular-nums drop-shadow">{shorts.position}</span>
+          <button
+            type="button"
+            onClick={shorts.next}
+            disabled={!shorts.next}
+            title="Next Short (↓)"
+            className="flex size-11 items-center justify-center rounded-full bg-black/55 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/75 disabled:opacity-30"
+          >
+            <ChevronDownIcon className="size-5 text-white" strokeWidth={2.25} />
+          </button>
+        </div>
+      )}
       <p className="pointer-events-none absolute bottom-6 left-1/2 max-w-[80vw] -translate-x-1/2 truncate text-strong text-white/90 drop-shadow">{item.title}</p>
     </div>
   )

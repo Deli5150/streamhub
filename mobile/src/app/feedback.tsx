@@ -12,9 +12,9 @@ import { useColors } from '../ui/theme'
 /**
  * Report a bug or suggest a feature (the desktop's Feedback dialog): written here, then finished on
  * GitHub, where the issue form opens with everything filled in. It opens in the in-app browser: handed
- * to the system, github.com links open the GitHub app, whose new-issue screen keeps only the title.
- * Android's in-app browser can still pass the link to the GitHub app (#22), so the description is
- * also copied, ready to paste.
+ * to the system, github.com links open the GitHub app, whose new-issue screen keeps only the title
+ * (#22). On Android the in-app browser is named outright (see openInBrowser), so the GitHub app can't
+ * take the link over; the description is still copied, ready to paste, in case it does.
  */
 export default function FeedbackScreen(): React.JSX.Element {
   const c = useColors()
@@ -32,7 +32,7 @@ export default function FeedbackScreen(): React.JSX.Element {
     const url = feedbackUrl({ kind, title, text, where, version, log: kind === 'bug' && withLog ? recentLog() : undefined })
     await Clipboard.setStringAsync(text.trim()).catch(() => undefined)
     router.back()
-    void WebBrowser.openBrowserAsync(url, { showTitle: true, enableBarCollapsing: true })
+    void openInBrowser(url)
   }
 
   const field = [styles.field, { color: c.fg, backgroundColor: c.bg2, borderColor: c.separator }]
@@ -87,6 +87,22 @@ export default function FeedbackScreen(): React.JSX.Element {
       </ScrollView>
     </KeyboardAvoidingView>
   )
+}
+
+/**
+ * Android: a link opened in a custom tab without naming the browser goes through the system, which
+ * hands github.com to the GitHub app when it's installed (it claims GitHub's links), and the app's
+ * new-issue screen drops the description and the other fields (#22). Naming the browser that shows
+ * the tab keeps the link in it.
+ */
+async function openInBrowser(url: string): Promise<void> {
+  const options: WebBrowser.WebBrowserOpenOptions = { showTitle: true, enableBarCollapsing: true }
+  if (OS.OS === 'android') {
+    const browsers = await WebBrowser.getCustomTabsSupportingBrowsersAsync().catch(() => null)
+    const browser = browsers ? (browsers.preferredBrowserPackage ?? browsers.defaultBrowserPackage ?? browsers.browserPackages[0]) : undefined
+    if (browser) options.browserPackage = browser
+  }
+  await WebBrowser.openBrowserAsync(url, options)
 }
 
 const styles = StyleSheet.create({

@@ -2,6 +2,14 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [1.0.20]
+
+### New
+- **YouTube Shorts play like they do in the YouTube app.** On a phone, tapping a Short opens it full screen. Swipe up for the next Short and down for the one before; tap to pause. **Save** and **Queue** are at the side, and more Shorts load in as you go. On desktop a Short has up and down buttons next to it, and **↑**/**↓** or the scroll wheel move between Shorts too. Shorts now loop, as on YouTube. ([#25](../../issues/25))
+
+### Fixed
+- **Android: feedback still arriving on GitHub without its description.** StreamHub now opens the feedback form in your browser by name, so the GitHub app can't take it over and drop the description. It's still copied too, in case. ([#22](../../issues/22))
+
 ## [1.0.19]
 
 ### New

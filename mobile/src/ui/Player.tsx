@@ -21,6 +21,8 @@ import { enterAppPip, usePipActive } from './pip'
 
 export interface PlayerHandle {
   pip(): void
+  /** Pauses or resumes the video (the Shorts viewer's tap). */
+  setPaused(paused: boolean): void
 }
 
 interface Props {
@@ -191,7 +193,13 @@ const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform,
   // shrinks into PiP and the screen shows only this player (see pip.ts).
   useImperativeHandle(
     ref,
-    () => ({ pip: () => (OS.OS === 'android' ? void enterAppPip() : view.current?.injectJavaScript('window.__shPip && window.__shPip(); true;')) }),
+    () => ({
+      pip: () => (OS.OS === 'android' ? void enterAppPip() : view.current?.injectJavaScript('window.__shPip && window.__shPip(); true;')),
+      setPaused: (paused) =>
+        view.current?.injectJavaScript(
+          `document.querySelectorAll('video').forEach(function (v) { ${paused ? 'v.pause()' : "var p = v.play(); p && p.catch && p.catch(function () {})"} }); true;`
+        )
+    }),
     []
   )
 
@@ -280,7 +288,11 @@ const HlsPlayer = forwardRef<PlayerHandle, Props>(function HlsPlayer({ url, resu
     return () => sub.remove()
   }, [player])
 
-  useImperativeHandle(ref, () => ({ pip: () => void videoView.current?.startPictureInPicture() }), [])
+  useImperativeHandle(
+    ref,
+    () => ({ pip: () => void videoView.current?.startPictureInPicture(), setPaused: (paused) => (paused ? player.pause() : player.play()) }),
+    [player]
+  )
 
   return (
     <View style={[styles.box, style]}>

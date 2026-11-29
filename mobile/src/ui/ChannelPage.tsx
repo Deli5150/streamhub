@@ -21,6 +21,7 @@ import { useAutoPip, useLayoutWindow, usePipActive } from './pip'
 import { Player, type PlayerHandle } from './Player'
 import { FloatingButton, HomeButton, VideoNav } from './HomeButton'
 import { CastButton } from './CastButton'
+import { ShortsViewer } from './ShortsViewer'
 import { PLATFORM_COLOR, displayFont, errorMessage, useColors } from './theme'
 
 // A channel's page (the desktop's ChannelPage): banner, past streams / uploads / clips in tabs, and
@@ -53,6 +54,8 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   // Set once you pick a tab, so the page never switches tabs on you after that.
   const pickedTab = useRef(false)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
+  // A YouTube Short opens full screen in a swipeable feed of the channel's Shorts instead (#25).
+  const [short, setShort] = useState<MediaItem | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [clipSort, setClipSort] = useState<'newest' | 'oldest'>('newest')
   const [clipWindow, setClipWindow] = useState<ClipWindow>('all')
@@ -130,17 +133,17 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
 
   // Guards against asking twice while a batch is on its way (state updates land a frame later).
   const loadingRef = useRef(false)
-  const loadMore = async (): Promise<void> => {
-    const cursor = page?.cursors[tab]
+  const loadMore = async (cat: MediaCategory = tab): Promise<void> => {
+    const cursor = page?.cursors[cat]
     if (!cursor || loadingRef.current) return
     loadingRef.current = true
     setLoadingMore(true)
     try {
-      const res = await actions.loadMore(channel.key, tab, cursor)
+      const res = await actions.loadMore(channel.key, cat, cursor)
       setPage((p) => {
         if (!p) return p
-        const seen = new Set(p[tab].map((m) => m.id))
-        return { ...p, [tab]: [...p[tab], ...res.items.filter((m) => !seen.has(m.id))], cursors: { ...p.cursors, [tab]: res.cursor } }
+        const seen = new Set(p[cat].map((m) => m.id))
+        return { ...p, [cat]: [...p[cat], ...res.items.filter((m) => !seen.has(m.id))], cursors: { ...p.cursors, [cat]: res.cursor } }
       })
     } catch (e) {
       setError(errorMessage(e))
@@ -149,6 +152,12 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
       setLoadingMore(false)
     }
   }
+
+  // The Shorts viewer asks for more through this, so its callback stays the same across renders.
+  const loadMoreRef = useRef(loadMore)
+  useEffect(() => {
+    loadMoreRef.current = loadMore
+  })
 
   const clips = useMemo(() => {
     if (!page) return []
@@ -186,20 +195,27 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   useEffect(() => {
     latest.current = { app, channel }
   })
-  const play = useCallback((m: MediaItem) => setPlaying(m), [])
+  // A Short takes over the screen, so the video at the top (if any) stops rather than play under it.
+  const openShort = useCallback((m: MediaItem) => {
+    setPlaying(null)
+    setShort(m)
+  }, [])
+  const play = useCallback((m: MediaItem) => (m.kind === 'short' ? openShort(m) : setPlaying(m)), [openShort])
+  const closeShorts = useCallback(() => setShort(null), [])
+  const loadMoreShorts = useCallback(() => void loadMoreRef.current('clips'), [])
   const videoMenu = useCallback((m: MediaItem): void => {
     const { app: a, channel: ch } = latest.current
     const item = savedVideo(ch, m)
     const saved = a.watchLater.some((i) => i.id === item.id)
     const queued = useQueue.getState().items.some((i) => i.id === item.id)
     showMenu(m.title, [
-      { label: 'Play', icon: 'play-outline', onSelect: () => setPlaying(m) },
+      { label: 'Play', icon: 'play-outline', onSelect: () => (m.kind === 'short' ? openShort(m) : setPlaying(m)) },
       { label: saved ? 'Remove from Watch Later' : 'Watch Later', icon: saved ? 'bookmark' : 'bookmark-outline', onSelect: () => actions.saved.toggle(savedVideo(ch, m)) },
       queued
         ? { label: 'Remove from queue', icon: 'remove-circle-outline', onSelect: () => useQueue.getState().remove(item.id) }
         : { label: 'Add to queue', icon: 'add-circle-outline', onSelect: () => addToQueue(item) }
     ])
-  }, [])
+  }, [openShort])
 
   // The player stays at the top while it plays; the list scrolls under it.
   const playerArea = playing ? (
@@ -372,7 +388,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   return (
     <View style={{ flex: 1, backgroundColor: inPip ? '#000' : c.bg }}>
       {/* iPhone's swipe-back would leave the channel too; while a video plays, back closes it instead. */}
-      <Stack.Screen options={{ gestureEnabled: !playing }} />
+      <Stack.Screen options={{ gestureEnabled: !playing && !short }} />
       {playerArea}
       <View style={[{ flex: 1 }, (inPip || fill) && styles.hidden]}>
         <FlashList
@@ -436,6 +452,18 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           </>
         )}
       </View>
+      {short ? (
+        <ShortsViewer
+          channel={channel}
+          // The Shorts as the tab lists them (its sort and time filter); one found elsewhere plays alone.
+          items={clips.some((m) => m.id === short.id) ? clips : [short]}
+          startId={short.id}
+          hasMore={clips.some((m) => m.id === short.id) && Boolean(page?.cursors.clips)}
+          loadingMore={loadingMore}
+          onLoadMore={loadMoreShorts}
+          onClose={closeShorts}
+        />
+      ) : null}
     </View>
   )
 }

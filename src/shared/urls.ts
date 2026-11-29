@@ -64,3 +64,24 @@ export function partitionFor(platform: Platform, url: string, blockTwitchAds: bo
   if (platform === 'twitch' && blockTwitchAds && url.startsWith('https://player.twitch.tv/')) return TWITCH_PLAYER_PARTITION
   return `persist:${platform}`
 }
+
+/**
+ * A Short's YouTube embed, set up the way Shorts play on YouTube: it loops (YouTube's embed only
+ * loops with the video as its own one-item playlist), plays inline, and with `controls: false` has
+ * none of the embed's own buttons, for a viewer that draws its own (the phones' Shorts feed).
+ */
+export function shortEmbedUrl(playUrl: string, id: string, opts: { controls?: boolean } = {}): string {
+  try {
+    const u = new URL(playUrl)
+    if (!/(^|\.)youtube(-nocookie)?\.com$/.test(u.hostname)) return playUrl
+    u.searchParams.set('autoplay', '1')
+    u.searchParams.set('loop', '1')
+    u.searchParams.set('playlist', id)
+    u.searchParams.set('playsinline', '1')
+    u.searchParams.set('rel', '0')
+    if (opts.controls === false) u.searchParams.set('controls', '0')
+    return u.toString()
+  } catch {
+    return playUrl
+  }
+}
