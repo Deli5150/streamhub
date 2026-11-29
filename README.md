@@ -16,7 +16,7 @@ Download the installer for your device from the **[latest release](../../release
 | Steam Deck / SteamOS, into your Steam library | `StreamHub-<version>-Steam-Installer.sh` |
 | Android | `StreamHub-<version>.apk` |
 
-Once StreamHub is installed, it **updates itself**: when a new version is out, an **Update** button appears at the top right. Click it, and StreamHub downloads the new version and restarts into it. **Settings** (the gear at the top right) → **Updates** has *Check now*, an on/off switch for the automatic checks, and what's new in the version you have. On Android the update opens the system installer; the first time, Android asks you to allow *Install unknown apps* for StreamHub. iPhone shows that a new version is out, and you install it as before. The iPhone app isn't on the Releases page: it's signed with a free Apple ID for one iPhone, built on the owner's Mac and installed with Xcode or a sideloading tool (such as AltStore or Sideloadly), and it has to be re-signed every 7 days.
+Once StreamHub is installed, it **updates itself**: when a new version is out, an **Update** button appears at the top right. Click it, and StreamHub downloads the new version and restarts into it. **Settings** (the gear at the top right) → **Updates** has *Check now*, an on/off switch for the automatic checks, and what's new in the version you have. On Android the update opens the system installer; the first time, Android asks you to allow *Install unknown apps* for StreamHub. There's no iPhone app: it was discontinued after 1.0.19.
 
 The Mac app is universal: it runs natively on both Apple silicon and Intel. The Windows installer carries both an x64 and an ARM64 build and installs the one that matches your PC.
 
@@ -37,7 +37,7 @@ The Mac app is universal: it runs natively on both Apple silicon and Intel. The 
 - **Customization** (the palette button), **Theme**: a colorway colors the whole app, including the sidebar, search bars, buttons and menus. There are neutral Light and Dark themes and 27 colorways. Under *Styled themes*, OGX, Nothing (dot-matrix headings over a dot grid, in black or white with red) and Pixel (Material You colors, Google Sans Flex, rounder shapes) change the fonts and shapes too. *Use system* follows your computer's light or dark mode, with the translucent Mac window.
 - **Customization**, **Wallpaper**: your own images behind the home screen (one or several), with their size, zoom and rotation.
 - **Feedback** (the speech bubble at the top right): report a bug or suggest a feature. It opens the repo's issue form on GitHub with the version, your system and (for bugs, if you leave it on) the recent app log filled in, with sign-in tokens, emails and your user name removed. You check it and submit it there with a GitHub account. Big Picture's Settings show it as a QR code for your phone; the phone apps have it in Settings.
-- **Casting** (phones): on Android the cast button sends Twitch, Kick and Rumble streams and videos to a Google Cast device (Chromecast, Google TV, TVs with Chromecast built in); YouTube videos open in the YouTube app to cast from there. Android can't reach AirPlay-only devices (Apple TV, Macs) or Fire TV. iPhone uses AirPlay.
+- **Casting** (phones): on Android the cast button sends Twitch, Kick and Rumble streams and videos to a Google Cast device (Chromecast, Google TV, TVs with Chromecast built in); YouTube videos open in the YouTube app to cast from there. Android can't reach AirPlay-only devices (Apple TV, Macs) or Fire TV.
 - **Phones:** the queue (press and hold a video on a channel page → *Add to queue*, or the **+** under a playing video), playlists as a grid on Home once you have more than one, and on Android a choice of dock (Settings → Dock: Android's navigation bar or a floating dock).
 - **Picture in picture:** a small window that floats above your other apps. Hover over it for the controls: close and move-to-the-side (top left); speed, sound and back to StreamHub (top right); back and forward 15 seconds and play/pause (middle); time and a scrubber (bottom). Drag it anywhere, resize it from its edges, and double-click it to return to StreamHub. Live streams have no seeking controls. It resumes playback by itself if a site pauses a video you didn't pause, for example YouTube's "Continue watching?".
 - **Picture in picture when minimized** (Playback, the shield button at the top right; off by default): minimizing or hiding StreamHub while something plays moves it into picture in picture, and it moves back when you return. On macOS, ⌘H hides every StreamHub window, including picture in picture, so use ⌘M or the yellow button instead.
@@ -117,7 +117,7 @@ Known limits:
 - `npm run dist:mac`: build the universal Mac installer (`dist/StreamHub-<version>.dmg`)
 - `npm run dist:win`: build the Windows installer for x64 and ARM64 (`dist/StreamHub-Setup-<version>.exe`); works from a Mac too
 - `npm run dist`: build for the current platform
-- `npm run release`: publish the GitHub Release for the version in `package.json`, with the notes from its `CHANGELOG.md` section and every download attached (dmg, Mac zip, Windows setup, AppImage, Steam installer, APK; not the iPhone app). The in-app updater reads these releases, so keep the file names. Bump the version, add a CHANGELOG section and build everything first.
+- `npm run release`: publish the GitHub Release for the version in `package.json`, with the notes from its `CHANGELOG.md` section and every download attached (dmg, Mac zip, Windows setup, AppImage, Steam installer, APK). The in-app updater reads these releases, so keep the file names. Bump the version, add a CHANGELOG section and build everything first.
 
 Updates (`src/main/updater.ts`) come from the latest GitHub Release of the repo named in `src/shared/release.ts`. Because the builds are ad-hoc signed, StreamHub installs updates itself rather than with Electron's updater: on a Mac it swaps in the new app from the release's `-mac.zip`; on Windows it runs the new Setup silently; on Linux it swaps in the new AppImage (or, for the Steam installer's copy, unpacks it into `~/.local/share/StreamHub/app`).
 
@@ -132,4 +132,4 @@ src/preload    typed IPC bridge (window.api)
 src/renderer   React UI: Sidebar, Home, Watch (player + chat + channel page), MultiView, Accounts
 ```
 
-The iPhone and Android app lives in `mobile/` and reuses the providers, parsers and shared code above. See `mobile/README.md`.
+The Android app lives in `mobile/` and reuses the providers, parsers and shared code above. See `mobile/README.md`.

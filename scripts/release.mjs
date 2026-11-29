@@ -24,15 +24,13 @@ const files = [
   `StreamHub-Setup-${version}.exe`,
   `StreamHub-${version}-x86_64.AppImage`,
   `StreamHub-${version}-Steam-Installer.sh`,
-  `StreamHub-${version}.apk`,
-  `StreamHub-${version}.ipa`
+  `StreamHub-${version}.apk`
 ]
-// The iPhone .ipa is signed for the owner's own iPhone, so it only installs there (sideloaded); it's
-// attached so that iPhone's update notice can download it (issue #10). It's built into ~/Downloads.
+// No iPhone .ipa: the iPhone app is no longer made (from 1.0.20).
 const find = (name) => {
   const places = from
     ? [from]
-    : [path.join(root, 'dist'), path.join(root, 'mobile/android/app/build/outputs/apk/release'), ...(name.endsWith('.ipa') ? [path.join(os.homedir(), 'Downloads')] : [])]
+    : [path.join(root, 'dist'), path.join(root, 'mobile/android/app/build/outputs/apk/release')]
   for (const dir of places) {
     const file = path.join(dir, name)
     if (fs.existsSync(file)) return file

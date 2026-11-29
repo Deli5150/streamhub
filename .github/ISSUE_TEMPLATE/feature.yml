@@ -14,4 +14,4 @@ body:
     attributes:
       label: For
       multiple: true
-      options: [Desktop (Mac/Windows/Linux), Steam Deck / Big Picture, iPhone, Android]
+      options: [Desktop (Mac/Windows/Linux), Steam Deck / Big Picture, Android]

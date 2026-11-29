@@ -14,7 +14,7 @@ body:
     attributes:
       label: Where
       multiple: true
-      options: [Mac, Windows, Linux, Steam Deck / SteamOS, iPhone, Android, Big Picture mode]
+      options: [Mac, Windows, Linux, Steam Deck / SteamOS, Android, Big Picture mode]
     validations:
       required: true
   - type: input

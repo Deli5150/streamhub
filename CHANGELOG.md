@@ -4,6 +4,9 @@ What changed in each version of StreamHub. Each version's downloads are on its [
 
 ## [1.0.20]
 
+### Changed
+- **No more iPhone app.** StreamHub is now made for Mac, Windows, Linux, Steam Deck and Android. Copies already on an iPhone keep working until their signature runs out, but they won't get updates.
+
 ### New
 - **YouTube Shorts play like they do in the YouTube app.** On a phone, tapping a Short opens it full screen. Swipe up for the next Short and down for the one before; tap to pause. **Save** and **Queue** are at the side, and more Shorts load in as you go. On desktop a Short has up and down buttons next to it, and **↑**/**↓** or the scroll wheel move between Shorts too. Shorts now loop, as on YouTube. ([#25](../../issues/25))
 
