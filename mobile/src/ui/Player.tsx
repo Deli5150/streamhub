@@ -37,6 +37,8 @@ interface Props {
   style?: StyleProp<ViewStyle>
   /** What a TV shows while this is cast to it (Android). */
   castInfo?: CastInfo
+  /** CSS added to the player page (the Shorts viewer hides YouTube's own title bar and buttons). */
+  pageCss?: string
 }
 
 export const Player = forwardRef<PlayerHandle, Props>(function Player(props, ref) {
@@ -81,9 +83,18 @@ function CastAction({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyp
  * of the video, and exposes picture-in-picture. Player pages swap their <video> element now and
  * then, so everything is (re)applied on a timer rather than once.
  */
-const playerScript = (resumeAt: number): string => `(function () {
+const playerScript = (resumeAt: number, css = ''): string => `(function () {
   if (window.__sh) return;
   window.__sh = { resume: ${resumeAt || 0}, resumed: false };
+  var css = ${JSON.stringify(css)};
+  var addCss = function () {
+    if (!css || document.getElementById('__sh-css')) return;
+    var el = document.createElement('style');
+    el.id = '__sh-css';
+    el.textContent = css;
+    (document.head || document.documentElement).appendChild(el);
+  };
+  addCss();
   var post = function (m) { window.ReactNativeWebView.postMessage(JSON.stringify(m)) };
   var videos = function () { return Array.prototype.slice.call(document.querySelectorAll('video')) };
   var current = function () { return videos().filter(function (v) { return v.duration > 0 })[0] };
@@ -106,6 +117,7 @@ const playerScript = (resumeAt: number): string => `(function () {
     else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(function () {});
   };
   setInterval(function () {
+    addCss();
     var v = current();
     if (!v) return;
     if (!window.__sh.resumed && window.__sh.resume > 0 && isFinite(v.duration)) {
@@ -167,7 +179,7 @@ function usePlayerSource(platform: Platform, url: string): { uri: string; header
 /** Twitch's popout player and chat expect the desktop site; the others play fine as mobile pages. */
 const playerUserAgent = (p: Platform): string | undefined => (p === 'twitch' ? DESKTOP_UA : undefined)
 
-const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform, url, resumeAt = 0, onProgress, onEnded, style }, ref) {
+const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform, url, resumeAt = 0, onProgress, onEnded, style, pageCss }, ref) {
   const view = useRef<React.ComponentRef<typeof WebView>>(null)
   // The latest callbacks, for page messages and player events that arrive later.
   const callbacks = useRef({ onProgress, onEnded })
@@ -186,7 +198,7 @@ const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform,
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (noticeTimer.current && clearTimeout(noticeTimer.current)), [])
   // The start position goes into the page script once, when the player loads.
-  const script = useMemo(() => playerScript(resumeAt), [url]) // eslint-disable-line react-hooks/exhaustive-deps
+  const script = useMemo(() => playerScript(resumeAt, pageCss), [url]) // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // iPhone: the page's video goes into PiP. Android has no PiP for a page's video, so the app window

@@ -2,6 +2,11 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [1.0.21]
+
+### Fixed
+- **Shorts: the title and channel hidden behind the phone's status bar.** When a Short paused, YouTube's own title bar came up at the very top of the screen, under the clock and notification icons, along with YouTube's buttons and "More videos" row. They're gone now. The channel's profile picture, name and the Short's title sit at the bottom, as in the YouTube app, and a tap still pauses and resumes. ([#26](../../issues/26))
+
 ## [1.0.20]
 
 ### Changed

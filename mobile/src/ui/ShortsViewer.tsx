@@ -9,6 +9,7 @@ import { shortEmbedUrl } from '@shared/urls'
 import { addToQueue, useQueue } from '../lib/queue'
 import { actions, useApp } from '../lib/hub'
 import { savedVideo } from '../lib/ui'
+import { Avatar } from './components'
 import { FloatingButton } from './HomeButton'
 import { Icon, type IconName } from './Icon'
 import { Player, type PlayerHandle } from './Player'
@@ -18,6 +19,16 @@ import { Player, type PlayerHandle } from './Player'
 // either side show their thumbnail while you swipe, so the feed stays smooth however long it gets.
 // The player sits under a see-through layer, so swipes always reach the list (a web page would
 // otherwise take them) and a tap pauses or resumes, as in the YouTube app.
+
+/**
+ * YouTube's own title bar (title, channel picture and name), its previous/play/next buttons, and its
+ * share, "Watch on YouTube" and "More videos" rows. They come up whenever the Short pauses, and the
+ * title bar sat under the phone's status bar, hidden behind its icons (#26). The viewer has its own
+ * caption and tap-to-pause, so they're hidden. YouTube's error screens are left alone.
+ */
+const YOUTUBE_CHROME_CSS =
+  '.player-controls-top, .player-controls-middle, .player-controls-bottom, .fullscreen-action-menu, .fullscreen-controls, .ytmCuedOverlayHost,' +
+  ' .ytp-pause-overlay, .ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-large-play-button { display: none !important; }'
 
 /** How close to the end of what's loaded the next batch is asked for. */
 const LOAD_AHEAD = 3
@@ -161,9 +172,12 @@ function ShortPage({ item, channel, active, height, bottomInset }: { item: Media
         />
       </View>
       <View style={[styles.caption, { paddingBottom: bottomInset + 18 }]} pointerEvents="none">
-        <Text style={styles.channel} numberOfLines={1}>
-          @{channel.displayName}
-        </Text>
+        <View style={styles.channelRow}>
+          <Avatar channel={channel} size={32} />
+          <Text style={styles.channel} numberOfLines={1}>
+            @{channel.displayName}
+          </Text>
+        </View>
         <Text style={styles.title} numberOfLines={2}>
           {item.title}
         </Text>
@@ -192,6 +206,7 @@ function ActiveShort({ item, channel, url, bottomInset }: { item: MediaItem; cha
         hls={!item.playUrl && Boolean(item.hlsUrl)}
         onProgress={(t, d) => d > 0 && setProgress(t / d)}
         castInfo={{ title: item.title, subtitle: channel.displayName, thumbnail: item.thumbnail }}
+        pageCss={channel.platform === 'youtube' ? YOUTUBE_CHROME_CSS : undefined}
         style={StyleSheet.absoluteFill}
       />
       <Pressable style={StyleSheet.absoluteFill} onPress={togglePause} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'}>
@@ -232,7 +247,8 @@ const styles = StyleSheet.create({
   sideCircle: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#0006', alignItems: 'center', justifyContent: 'center' },
   sideLabel: { color: '#fff', fontSize: 12, fontWeight: '600', ...shadow },
   caption: { position: 'absolute', left: 16, right: 84, bottom: 0, gap: 4 },
-  channel: { color: '#fff', fontSize: 15, fontWeight: '700', ...shadow },
+  channelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  channel: { color: '#fff', fontSize: 15, fontWeight: '700', flexShrink: 1, ...shadow },
   title: { color: '#fff', fontSize: 14, lineHeight: 19, ...shadow },
   meta: { color: '#fffb', fontSize: 12, ...shadow },
   track: { position: 'absolute', left: 0, right: 0, height: 2, backgroundColor: '#fff3' },
