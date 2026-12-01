@@ -69,7 +69,7 @@ export default function SettingsScreen(): React.JSX.Element {
 
       {OS.OS === 'android' ? (
         <Text style={[styles.intro, { color: c.fg3 }]}>
-          Casting from Android (the cast button on a video) reaches TVs with Google Cast: Chromecast, Google TV, and TVs with Chromecast built in. Apple TVs, Macs and other AirPlay-only TVs, and Fire TV, don’t accept Google Cast.
+          The cast button on a video finds the TVs on your Wi-Fi: Apple TV and AirPlay TVs, Roku, LG TVs, smart TVs that accept DLNA (many Samsung, Sony, Panasonic and Philips TVs), and Chromecast and Google TV. An Apple TV or LG TV shows a code or asks you to allow StreamHub the first time. Fire TV isn’t supported yet.
         </Text>
       ) : null}
 

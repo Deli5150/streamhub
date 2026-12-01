@@ -2,6 +2,11 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [1.0.22]
+
+### New
+- **Android: cast to Apple TV, Roku, LG and smart TVs.** The cast button now opens StreamHub's own list of the TVs on your Wi-Fi: Apple TV and AirPlay TVs, Roku, LG TVs, and smart TVs that accept DLNA (many Samsung, Sony, Panasonic and Philips TVs), found through [Connect SDK](https://github.com/ConnectSDK/Connect-SDK-Android). Pick one and the TV plays Twitch, Kick and Rumble streams and videos itself; videos pick up where you were. The first time, an Apple TV shows a code to type into StreamHub, and an LG TV asks you to allow StreamHub. Chromecast and Google TV are still in the same list, through Google Cast as before. YouTube videos still open in the YouTube app to cast from there, and Fire TV isn't supported yet.
+
 ## [1.0.21]
 
 ### Fixed

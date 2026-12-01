@@ -1,0 +1,29 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.streamhubconnect'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.streamhubconnect"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+// Connect SDK's own dependencies (see README.md): LG webOS's WebSocket, AirPlay discovery (mDNS),
+// AirPlay's property lists and its PIN pairing (SRP and Ed25519).
+dependencies {
+  implementation 'org.java-websocket:Java-WebSocket:1.5.7'
+  implementation 'javax.jmdns:jmdns:3.4.1'
+  implementation 'com.googlecode.plist:dd-plist:1.28'
+  implementation 'com.nimbusds:srp6a:2.1.0'
+  implementation 'net.i2p.crypto:eddsa:0.3.0'
+  implementation 'androidx.annotation:annotation:1.9.1'
+}

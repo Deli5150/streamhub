@@ -8,7 +8,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { Platform } from '@shared/types'
 import { useApp } from '../lib/hub'
-import { GoogleCast, useCastPlayback, type CastInfo, type CastPlayback } from '../lib/cast'
+import { stopCasting, useCastPlayback, type CastInfo, type CastPlayback } from '../lib/cast'
 import { DESKTOP_UA } from '../lib/reader'
 import { TWITCH_AD_SCRIPT, type TwitchAdMessage } from '../player/twitchAds'
 import { RUMBLE_AD_SCRIPT, stripRumbleAds } from '../player/rumbleAds'
@@ -50,7 +50,7 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player(props, ref
 
 /** In place of the player while a TV plays the video. */
 function CastingView({ cast, style }: { cast: CastPlayback; style?: StyleProp<ViewStyle> }): React.JSX.Element {
-  const stop = (): void => void GoogleCast?.default.getSessionManager().endCurrentSession(true)
+  const stop = stopCasting
   return (
     <View style={[styles.box, styles.casting, style]}>
       <Icon name={cast.state === 'error' ? 'alert-circle-outline' : 'tv-outline'} size={34} color="#fffc" />
