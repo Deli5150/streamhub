@@ -16,7 +16,7 @@ Download the installer for your device from the **[latest release](../../release
 | Steam Deck / SteamOS, into your Steam library | `StreamHub-<version>-Steam-Installer.sh` |
 | Android | `StreamHub-<version>.apk` |
 
-Once StreamHub is installed, it **updates itself**: when a new version is out, an **Update** button appears at the top right. Click it, and StreamHub downloads the new version and restarts into it. **Settings** (the gear at the top right) → **Updates** has *Check now*, an on/off switch for the automatic checks, and what's new in the version you have. On Android the update opens the system installer; the first time, Android asks you to allow *Install unknown apps* for StreamHub. There's no iPhone app: it was discontinued after 1.0.19.
+Once StreamHub is installed, it **updates itself**: when a new version is out, an **Update** button appears at the top right. Click it, and StreamHub downloads the new version and restarts into it. **Settings** (the gear at the top right) → **Updates** has *Check now*, an on/off switch for the automatic checks, **Beta updates** (betas, numbered like `2.0.1-beta.1`, are early versions with the newest changes; a beta install keeps getting betas), and what's new in the version you have. On Android the update opens the system installer; the first time, Android asks you to allow *Install unknown apps* for StreamHub. There's no iPhone app: it was discontinued after 1.0.19.
 
 The Mac app is universal: it runs natively on both Apple silicon and Intel. The Windows installer carries both an x64 and an ARM64 build and installs the one that matches your PC.
 
@@ -117,9 +117,9 @@ Known limits:
 - `npm run dist:mac`: build the universal Mac installer (`dist/StreamHub-<version>.dmg`)
 - `npm run dist:win`: build the Windows installer for x64 and ARM64 (`dist/StreamHub-Setup-<version>.exe`); works from a Mac too
 - `npm run dist`: build for the current platform
-- `npm run release`: publish the GitHub Release for the version in `package.json`, with the notes from its `CHANGELOG.md` section and every download attached (dmg, Mac zip, Windows setup, AppImage, Steam installer, APK). The in-app updater reads these releases, so keep the file names. Bump the version, add a CHANGELOG section and build everything first.
+- `npm run release`: publish the GitHub Release for the version in `package.json` (a version with a `-`, like `2.0.1-beta.1`, is published as a pre-release: the beta channel), with the notes from its `CHANGELOG.md` section and every download attached (dmg, Mac zip, Windows setup, AppImage, Steam installer, APK). The in-app updater reads these releases, so keep the file names. Bump the version, add a CHANGELOG section and build everything first.
 
-Updates (`src/main/updater.ts`) come from the latest GitHub Release of the repo named in `src/shared/release.ts`. Because the builds are ad-hoc signed, StreamHub installs updates itself rather than with Electron's updater: on a Mac it swaps in the new app from the release's `-mac.zip`; on Windows it runs the new Setup silently; on Linux it swaps in the new AppImage (or, for the Steam installer's copy, unpacks it into `~/.local/share/StreamHub/app`).
+Updates (`src/main/updater.ts`) come from the GitHub Releases of the repo named in `src/shared/release.ts`: the newest main release, or the newest beta (pre-release) for beta installs and when Beta updates is on. Because the builds are ad-hoc signed, StreamHub installs updates itself rather than with Electron's updater: on a Mac it swaps in the new app from the release's `-mac.zip`; on Windows it runs the new Setup silently; on Linux it swaps in the new AppImage (or, for the Steam installer's copy, unpacks it into `~/.local/share/StreamHub/app`).
 
 Builds aren't signed with an Apple Developer ID or a Windows code-signing certificate, which is why the first launch needs the steps under Install. Mac builds get an ad-hoc signature (`"identity": "-"` in `package.json`), because Apple silicon refuses to run apps with no valid signature. To sign and notarize properly, add the certificates and replace that setting; see https://www.electron.build/code-signing.
 

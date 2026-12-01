@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pipOnMinimize: false,
   bigPictureOnStartup: false,
   checkUpdates: true,
+  betaUpdates: false,
   shortcuts: {},
   combined: []
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changelogSection, compareVersions, newerRelease, type GitHubRelease } from '@shared/release'
+import { changelogSection, compareVersions, isBeta, newestRelease, type GitHubRelease } from '@shared/release'
 
 const release = (tag: string, extra: Partial<GitHubRelease> = {}): GitHubRelease => ({
   tag_name: tag,
@@ -26,32 +26,65 @@ describe('compareVersions', () => {
   })
 })
 
-describe('newerRelease', () => {
-  it('picks each install kind its own file', () => {
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'mac-app')?.asset).toEqual({
+describe('compareVersions with betas', () => {
+  it('puts betas before their release, in order', () => {
+    expect(compareVersions('2.0.1-beta.1', '2.0.1')).toBeLessThan(0)
+    expect(compareVersions('2.0.1-beta.10', '2.0.1-beta.2')).toBeGreaterThan(0)
+    expect(compareVersions('2.0.1-beta.1', '2.0.0')).toBeGreaterThan(0)
+    expect(compareVersions('v2.0.0', '1.0.22')).toBeGreaterThan(0)
+    expect(isBeta('2.0.1-beta.1')).toBe(true)
+    expect(isBeta('2.0.0')).toBe(false)
+  })
+})
+
+// Newest first, as GitHub lists them.
+const list = (): GitHubRelease[] => [
+  release('v2.0.1-beta.2', { prerelease: true }),
+  release('v2.0.1-beta.1', { prerelease: true }),
+  release('v2.0.0'),
+  release('v1.0.22', { prerelease: true }),
+  release('v1.0.21', { prerelease: true })
+]
+
+describe('newestRelease', () => {
+  it("picks this install's file", () => {
+    expect(newestRelease([release('v1.0.8')], '1.0.7', false, 'mac-app')?.asset).toEqual({
       name: 'StreamHub-1.0.8-mac.zip',
       url: 'https://x/zip',
       size: 2,
       sha256: 'abc'
     })
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'win-nsis')?.asset?.name).toBe('StreamHub-Setup-1.0.8.exe')
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'appimage')?.asset?.name).toBe('StreamHub-1.0.8-x86_64.AppImage')
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'steam')?.asset?.name).toBe('StreamHub-1.0.8-x86_64.AppImage')
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'android')?.asset?.name).toBe('StreamHub-1.0.8.apk')
-    expect(newerRelease(release('v1.0.8'), '1.0.7', 'ios')?.asset?.name).toBe('StreamHub-1.0.8.ipa')
+    expect(newestRelease([release('v1.0.8')], '1.0.7', false, 'win-nsis')?.asset?.name).toBe('StreamHub-Setup-1.0.8.exe')
+    expect(newestRelease([release('v1.0.8')], '1.0.7', false, 'steam')?.asset?.name).toBe('StreamHub-1.0.8-x86_64.AppImage')
+    expect(newestRelease([release('v1.0.8')], '1.0.7', false, 'android')?.asset?.name).toBe('StreamHub-1.0.8.apk')
+    expect(newestRelease([release('v1.0.8')], '1.0.7', false, 'none')?.asset).toBeUndefined()
   })
 
-  it('has no file for installs that update from the release page', () => {
-    const r = newerRelease(release('v1.0.8'), '1.0.7', 'none')
-    expect(r?.version).toBe('1.0.8')
-    expect(r?.asset).toBeUndefined()
+  it('reads beta file names', () => {
+    expect(newestRelease(list(), '2.0.0', true, 'android')?.asset?.name).toBe('StreamHub-2.0.1-beta.2.apk')
+    expect(newestRelease(list(), '2.0.0', true, 'mac-app')?.asset?.name).toBe('StreamHub-2.0.1-beta.2-mac.zip')
   })
 
-  it('ignores the same or an older version, drafts and pre-releases', () => {
-    expect(newerRelease(release('v1.0.7'), '1.0.7', 'mac-app')).toBeNull()
-    expect(newerRelease(release('v1.0.6'), '1.0.7', 'mac-app')).toBeNull()
-    expect(newerRelease(release('v1.0.9', { prerelease: true }), '1.0.7', 'mac-app')).toBeNull()
-    expect(newerRelease(release('v1.0.9', { draft: true }), '1.0.7', 'mac-app')).toBeNull()
+  it('offers regular installs only regular releases', () => {
+    expect(newestRelease(list(), '1.0.22', false, 'android')?.version).toBe('2.0.0')
+    expect(newestRelease(list(), '2.0.0', false, 'android')).toBeNull()
+  })
+
+  it('offers betas when asked', () => {
+    const r = newestRelease(list(), '2.0.0', true, 'android')
+    expect(r?.version).toBe('2.0.1-beta.2')
+    expect(r?.prerelease).toBe(true)
+  })
+
+  it('moves a beta install on to the release that follows it', () => {
+    const withRelease = [release('v2.0.1'), ...list()]
+    expect(newestRelease(withRelease, '2.0.1-beta.2', true, 'android')?.version).toBe('2.0.1')
+    expect(newestRelease(withRelease, '2.0.1-beta.2', false, 'android')?.version).toBe('2.0.1')
+  })
+
+  it('skips drafts and versions that are not newer', () => {
+    expect(newestRelease([release('v2.0.0', { draft: true })], '1.0.22', true, 'android')).toBeNull()
+    expect(newestRelease(list(), '2.0.1-beta.2', true, 'android')).toBeNull()
   })
 })
 

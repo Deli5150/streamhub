@@ -179,6 +179,13 @@ export function UpdatesSection(): React.JSX.Element {
               label="Check for updates automatically"
             />
           </Field>
+          <Field label="Beta updates" description="Also get betas: early versions with the newest changes, which may still have bugs. Turn it off to go back to regular releases with the next one.">
+            <Switch
+              checked={Boolean(app.settings.betaUpdates)}
+              onChange={(v) => void window.api.updateSettings({ betaUpdates: v }).then(() => window.api.checkForUpdates())}
+              label="Beta updates"
+            />
+          </Field>
         </FieldGroup>
         {u.version && u.notes && ['available', 'downloading', 'ready', 'error'].includes(u.state) && (
           <NotesBox title={`What's new in ${u.version}`} md={u.notes} link={u.page ? { label: 'Release page', url: u.page } : undefined} />

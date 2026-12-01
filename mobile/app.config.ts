@@ -10,9 +10,13 @@ const iosUrlScheme = iosClientId ? `com.googleusercontent.apps.${iosClientId.rep
 // with your own Apple ID, set STREAMHUB_IOS_BUNDLE_ID (e.g. com.yourname.streamhub) and build again.
 const iosBundleId = process.env.STREAMHUB_IOS_BUNDLE_ID || 'app.streamhub'
 
-// Android installs an update over the app only when its versionCode isn't lower: 1.2.3 → 10203.
-const [major, minor, patch] = desktop.version.split('.').map(Number)
-const versionCode = major * 10000 + minor * 100 + patch
+// Android installs an update over the app only when its versionCode isn't lower. From 2.0.0 the last
+// two digits order betas before their release: 2.0.1-beta.3 → 2000103, 2.0.1 → 2000199. (Up to
+// 1.0.22 it was 1.2.3 → 10203, all lower than these.)
+const [main, pre = ''] = desktop.version.split('-')
+const [major, minor, patch] = main.split('.').map(Number)
+const betaNumber = Number(pre.match(/(\d+)$/)?.[1] ?? 1)
+const versionCode = (major * 10000 + minor * 100 + patch) * 100 + (pre ? Math.min(betaNumber, 98) : 99)
 
 const config: ExpoConfig = {
   name: 'StreamHub',

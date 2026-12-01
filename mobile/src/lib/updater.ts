@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import Constants from 'expo-constants'
 import * as Linking from 'expo-linking'
 import { cacheDirectory, createDownloadResumable, deleteAsync, makeDirectoryAsync } from 'expo-file-system/legacy'
-import { LATEST_RELEASE_API, newerRelease, RELEASES_PAGE, type GitHubRelease, type ReleaseInfo } from '@shared/release'
+import { isBeta, newestRelease, RELEASES_API, RELEASES_PAGE, type GitHubRelease, type ReleaseInfo } from '@shared/release'
 import type { UpdateStatus } from '@shared/types'
 import StreamhubUpdater from '../../modules/streamhub-updater/src/StreamhubUpdaterModule'
 import { getSettings } from './settings'
@@ -49,12 +49,22 @@ export async function checkForUpdates(quiet = false): Promise<void> {
   if (['checking', 'downloading', 'ready', 'installing'].includes(status.state)) return
   set({ state: 'checking', error: undefined })
   try {
-    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } })
+    const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } })
     if (res.status === 404) return set({ state: 'latest', lastCheck: Date.now() })
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
-    release = newerRelease((await res.json()) as GitHubRelease, status.current, KIND)
-    if (!release) return set({ state: 'latest', version: undefined, lastCheck: Date.now() })
-    set({ state: 'available', version: release.version, notes: release.notes, page: release.page, inApp: Boolean(release.asset), lastCheck: Date.now() })
+    // Betas for a beta install, or once Beta updates is on in Settings.
+    const beta = Boolean(getSettings().betaUpdates) || isBeta(status.current)
+    release = newestRelease((await res.json()) as GitHubRelease[], status.current, beta, KIND)
+    if (!release) return set({ state: 'latest', version: undefined, prerelease: undefined, lastCheck: Date.now() })
+    set({
+      state: 'available',
+      version: release.version,
+      notes: release.notes,
+      page: release.page,
+      prerelease: release.prerelease,
+      inApp: Boolean(release.asset),
+      lastCheck: Date.now()
+    })
     // Automatic checks offer a version once per launch and never a skipped one; Settings → Check always does.
     if (!quiet || (!offered.has(release.version) && release.version !== skipped)) {
       offered.add(release.version)

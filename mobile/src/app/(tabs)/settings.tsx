@@ -120,15 +120,12 @@ export default function SettingsScreen(): React.JSX.Element {
       <WallpaperSettings />
 
       <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>UPDATES</Text>
-      <UpdatesCard update={app.update} checkUpdates={app.settings.checkUpdates} />
+      <UpdatesCard update={app.update} checkUpdates={app.settings.checkUpdates} betaUpdates={Boolean(app.settings.betaUpdates)} />
 
       <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>FEEDBACK</Text>
-      <Group footer="Write it here; it then opens on GitHub with everything filled in. Submitting it needs a free GitHub account.">
-        <GroupRow first label="Report a bug" detail="Something isn’t working right">
-          <Button title="Report" icon="bug-outline" variant="filled" onPress={() => router.push({ pathname: '/feedback', params: { kind: 'bug' } })} />
-        </GroupRow>
-        <GroupRow label="Suggest a feature" detail="Something StreamHub should do">
-          <Button title="Suggest" icon="bulb-outline" variant="filled" onPress={() => router.push({ pathname: '/feedback', params: { kind: 'feature' } })} />
+      <Group footer="Report a bug or request a feature, with an image if you like. Write it here; it then opens on GitHub with everything filled in. Submitting it needs a free GitHub account.">
+        <GroupRow first label="Send feedback" detail="Something isn’t working, or something StreamHub should do">
+          <Button title="Feedback" icon="chatbubbles-outline" variant="filled" onPress={() => router.push('/feedback')} />
         </GroupRow>
       </Group>
 
@@ -312,7 +309,7 @@ function PlaylistsCard(): React.JSX.Element {
 }
 
 /** Settings → Updates (src/lib/updater.ts). */
-function UpdatesCard({ update: u, checkUpdates }: { update: UpdateStatus; checkUpdates: boolean }): React.JSX.Element {
+function UpdatesCard({ update: u, checkUpdates, betaUpdates }: { update: UpdateStatus; checkUpdates: boolean; betaUpdates: boolean }): React.JSX.Element {
   const c = useColors()
   const detail =
     u.state === 'checking'
@@ -334,6 +331,15 @@ function UpdatesCard({ update: u, checkUpdates }: { update: UpdateStatus; checkU
     <Group footer={u.error && u.state !== 'error' ? u.error : undefined}>
       <GroupRow first label="Check automatically" detail="When StreamHub opens, at most every few hours">
         <Switch value={checkUpdates} onValueChange={(v) => actions.updateSettings({ checkUpdates: v })} />
+      </GroupRow>
+      <GroupRow label="Beta updates" detail="Early versions with the newest changes; they may still have bugs">
+        <Switch
+          value={betaUpdates}
+          onValueChange={(v) => {
+            actions.updateSettings({ betaUpdates: v })
+            void checkForUpdates()
+          }}
+        />
       </GroupRow>
       <GroupRow label="StreamHub updates" detail={detail}>
         {u.state === 'available' ? (

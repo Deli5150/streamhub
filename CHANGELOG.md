@@ -2,6 +2,18 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.0]
+
+StreamHub's first main release. Every version before it (1.0.0 to 1.0.22) was a beta, and they're now marked that way on GitHub.
+
+### New
+- **Beta updates.** Turn on **Settings → Updates → Beta updates** to get betas: early versions with the newest changes, which may still have bugs. Betas are numbered like 2.0.1-beta.1. A beta install keeps getting betas; with the switch off you get the next main release instead.
+- **One Feedback button.** Report a Bug and Suggest a Feature are now one **Send feedback** screen, as in Delta Notes, where you choose **Report a Bug** or **Request a Feature**. On Android it's in Settings → Feedback; on the desktop it's the speech-bubble button; in Big Picture mode it's one QR code that switches between the two.
+- **Attach an image to feedback.** Add a screenshot of the problem, or a sketch of your idea. GitHub's form can't take a picture through a link, so StreamHub copies the image when GitHub opens; paste it into the description there. On the desktop you can also paste or drop an image into the Feedback window.
+
+### Fixed
+- **Android: casting to an Apple TV stayed loading.** The Apple TV showed a spinner and never played. StreamHub now tells the Apple TV to start playing once the video is loaded, as Apple's own apps do, and keeps the connection alive the way newer Apple TVs expect.
+
 ## [1.0.22]
 
 ### New

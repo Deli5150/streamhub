@@ -5,6 +5,8 @@
 export const RELEASE_REPO = 'Deli5150/streamhub'
 export const RELEASES_PAGE = `https://github.com/${RELEASE_REPO}/releases/latest`
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_REPO}/releases/latest`
+/** The newest releases, betas (GitHub pre-releases) included: the updaters pick from these. */
+export const RELEASES_API = `https://api.github.com/repos/${RELEASE_REPO}/releases?per_page=30`
 
 /** The parts of GitHub's release JSON the updaters read. */
 export interface GitHubRelease {
@@ -22,6 +24,8 @@ export interface ReleaseInfo {
   version: string
   notes: string
   page: string
+  /** A beta (published as a GitHub pre-release). */
+  prerelease: boolean
   asset?: { name: string; url: string; size: number; sha256?: string }
 }
 
@@ -29,46 +33,72 @@ export interface ReleaseInfo {
 export type InstallKind = 'mac-app' | 'win-nsis' | 'appimage' | 'steam' | 'android' | 'ios' | 'none'
 
 const ASSET_PATTERNS: Record<InstallKind, RegExp | null> = {
-  'mac-app': /^StreamHub-[\d.]+-mac\.zip$/,
-  'win-nsis': /^StreamHub-Setup-[\d.]+\.exe$/,
-  appimage: /^StreamHub-[\d.]+-x86_64\.AppImage$/,
-  steam: /^StreamHub-[\d.]+-x86_64\.AppImage$/,
-  android: /^StreamHub-[\d.]+\.apk$/,
+  // Versions are 2.0.0 or, for betas, 2.0.1-beta.1.
+  'mac-app': /^StreamHub-\d[\w.-]*-mac\.zip$/,
+  'win-nsis': /^StreamHub-Setup-\d[\w.-]*\.exe$/,
+  appimage: /^StreamHub-\d[\w.-]*-x86_64\.AppImage$/,
+  steam: /^StreamHub-\d[\w.-]*-x86_64\.AppImage$/,
+  android: /^StreamHub-\d[\w.-]*\.apk$/,
   // Downloaded to keep (Files), for sideloading again: an iPhone can't install it itself.
-  ios: /^StreamHub-[\d.]+\.ipa$/,
+  ios: /^StreamHub-\d[\w.-]*\.ipa$/,
   none: null
 }
 
-/** "v1.2.10" → [1, 2, 10]; anything after a "-" (pre-release) is ignored. */
-const parts = (v: string): number[] =>
-  v
-    .replace(/^v/i, '')
-    .split('-')[0]
-    .split('.')
-    .map((n) => Number.parseInt(n, 10) || 0)
+/** "v2.0.1-beta.3" → main [2, 0, 1], pre ["beta", 3]. */
+function parse(v: string): { main: number[]; pre: (string | number)[] } {
+  const [main, ...rest] = v.replace(/^v/i, '').split('-')
+  const pre = rest.join('-')
+  return {
+    main: main.split('.').map((n) => Number.parseInt(n, 10) || 0),
+    pre: pre ? pre.split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : []
+  }
+}
 
-/** Negative when a < b, positive when a > b, 0 when equal. */
+/**
+ * Negative when a < b, positive when a > b, 0 when equal. Betas come before their release:
+ * 2.0.1-beta.2 < 2.0.1-beta.10 < 2.0.1.
+ */
 export function compareVersions(a: string, b: string): number {
-  const x = parts(a)
-  const y = parts(b)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const d = (x[i] ?? 0) - (y[i] ?? 0)
+  const x = parse(a)
+  const y = parse(b)
+  for (let i = 0; i < Math.max(x.main.length, y.main.length); i++) {
+    const d = (x.main[i] ?? 0) - (y.main[i] ?? 0)
     if (d) return d
+  }
+  if (!x.pre.length || !y.pre.length) return (x.pre.length ? -1 : 0) - (y.pre.length ? -1 : 0)
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i]
+    const q = y.pre[i]
+    if (p === undefined) return -1
+    if (q === undefined) return 1
+    if (p === q) continue
+    if (typeof p === 'number' && typeof q === 'number') return p - q
+    return String(p) < String(q) ? -1 : 1
   }
   return 0
 }
 
-/** The release, if it's newer than `current`, with the file for this kind of install (if it has one). */
-export function newerRelease(release: GitHubRelease, current: string, kind: InstallKind): ReleaseInfo | null {
-  if (release.draft || release.prerelease) return null
-  const version = release.tag_name.replace(/^v/i, '')
-  if (compareVersions(version, current) <= 0) return null
+/** A beta version (2.0.1-beta.1). */
+export const isBeta = (v: string): boolean => v.includes('-')
+
+/**
+ * The newest release newer than `current`, with the file for this kind of install (if it has one).
+ * Betas (GitHub pre-releases) only when `beta`: a beta install keeps getting betas, and others
+ * get them once Beta updates is on in Settings.
+ */
+export function newestRelease(releases: GitHubRelease[], current: string, beta: boolean, kind: InstallKind): ReleaseInfo | null {
+  const release = releases
+    .filter((r) => !r.draft && (beta || !r.prerelease))
+    .filter((r) => compareVersions(r.tag_name, current) > 0)
+    .sort((a, b) => compareVersions(b.tag_name, a.tag_name))[0]
+  if (!release) return null
   const pattern = ASSET_PATTERNS[kind]
   const file = pattern ? release.assets.find((a) => pattern.test(a.name)) : undefined
   return {
-    version,
+    version: release.tag_name.replace(/^v/i, ''),
     notes: (release.body ?? '').trim(),
     page: release.html_url,
+    prerelease: Boolean(release.prerelease),
     asset: file && {
       name: file.name,
       url: file.browser_download_url,

@@ -446,12 +446,26 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
 
             @Override
             public void onSuccess(Object response) {
-                LaunchSession launchSession = new LaunchSession();
+                final LaunchSession launchSession = new LaunchSession();
                 launchSession.setService(AirPlayService.this);
                 launchSession.setSessionType(LaunchSessionType.Media);
 
-                Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
-                startTimer();
+                // StreamHub: newer Apple TVs load a /play'd video paused (the spinner never goes
+                // away) until the rate is set to 1, as pyatv and Apple's own senders do.
+                AirPlayService.this.play(new ResponseListener<Object>() {
+                    @Override
+                    public void onSuccess(Object ignored) {
+                        Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
+                        startTimer();
+                    }
+
+                    @Override
+                    public void onError(ServiceCommandError error) {
+                        // Older Apple TVs start playing by themselves; carry on either way.
+                        Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
+                        startTimer();
+                    }
+                });
             }
 
             @Override
@@ -466,6 +480,11 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
         NSDictionary plist = new NSDictionary();
         plist.put("Content-Location", url);
         plist.put("Start-Position", 0.0);
+        // StreamHub: the fields newer Apple TVs read (as pyatv sends them).
+        plist.put("Start-Position-Seconds", 0.0);
+        plist.put("X-Apple-Session-ID", mSessionId);
+        plist.put("uuid", mSessionId.toUpperCase());
+        plist.put("rate", 1.0);
 
         byte[] payload = new byte[0];
         try {
@@ -662,6 +681,8 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     @Override
     public void connect() {
         mSessionId = UUID.randomUUID().toString();
+        // StreamHub: sent as X-Apple-Session-ID with every request on this connection.
+        com.connectsdk.service.airplay.auth.AuthUtils.sessionId = mSessionId;
         socketClient = new AirPlayServiceSocketClient(this.getAirPlayServiceConfig(), this.getPairingType(),
                 this.getServiceDescription().getIpAddress());
         socketClient.setListener(mSocketListener);
@@ -713,18 +734,15 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
 
             @Override
             public void run() {
-                Log.d("Timer", "Timer");
-                getPlaybackPosition(new PlaybackPositionListener() {
-
+                // StreamHub: /playback-info (what Apple's senders and pyatv poll) keeps the
+                // connection, and so the video, alive; newer Apple TVs answer /scrub with 500.
+                getPlaybackInfo(new ResponseListener<Object>() {
                     @Override
-                    public void onGetPlaybackPositionSuccess(long duration, long position) {
-                        if (position >= duration) {
-                            stopTimer();
-                        }
+                    public void onSuccess(Object response) {
                     }
 
                     @Override
-                    public void onGetPlaybackPositionFailed(ServiceCommandError error) {
+                    public void onError(ServiceCommandError error) {
                     }
                 });
             }

@@ -7,7 +7,7 @@ import rawFs from 'original-fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { LATEST_RELEASE_API, newerRelease, RELEASES_PAGE, type GitHubRelease, type InstallKind, type ReleaseInfo } from '@shared/release'
+import { isBeta, newestRelease, RELEASES_API, RELEASES_PAGE, type GitHubRelease, type InstallKind, type ReleaseInfo } from '@shared/release'
 import type { UpdateStatus } from '@shared/types'
 import { version } from '../../package.json'
 import { getSettings } from './settings'
@@ -67,17 +67,20 @@ export async function checkForUpdates(quiet = false): Promise<void> {
   if (['checking', 'downloading', 'ready', 'installing'].includes(status.state)) return
   set({ state: 'checking', error: undefined })
   try {
-    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `StreamHub/${status.current}` } })
+    const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `StreamHub/${status.current}` } })
     // No release published yet reads as "up to date".
     if (res.status === 404) return set({ state: 'latest', lastCheck: Date.now() })
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
-    release = newerRelease((await res.json()) as GitHubRelease, status.current, kind)
-    if (!release) return set({ state: 'latest', version: undefined, lastCheck: Date.now() })
+    // Betas for a beta install, or once Beta updates is on in Settings.
+    const beta = Boolean(getSettings().betaUpdates) || isBeta(status.current)
+    release = newestRelease((await res.json()) as GitHubRelease[], status.current, beta, kind)
+    if (!release) return set({ state: 'latest', version: undefined, prerelease: undefined, lastCheck: Date.now() })
     set({
       state: 'available',
       version: release.version,
       notes: release.notes,
       page: release.page,
+      prerelease: release.prerelease,
       inApp: Boolean(release.asset),
       closesToInstall: kind === 'steam' && inGameMode(),
       lastCheck: Date.now()

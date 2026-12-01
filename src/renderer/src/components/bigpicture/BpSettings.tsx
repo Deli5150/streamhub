@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import QRCode from 'qrcode'
-import { BugIcon, CheckIcon, CloudIcon, DownloadIcon, LightbulbIcon, ListVideoIcon, LogOutIcon, PowerIcon, RefreshCwIcon, SmartphoneIcon, Trash2Icon, UserIcon } from 'lucide-react'
+import { BugIcon, CheckIcon, CloudIcon, DownloadIcon, LightbulbIcon, ListVideoIcon, LogOutIcon, MessageSquareIcon, PowerIcon, RefreshCwIcon, SmartphoneIcon, Trash2Icon, UserIcon } from 'lucide-react'
 import { feedbackUrl, feedbackWhere, type FeedbackKind } from '@shared/feedback'
 import { changelogSection } from '@shared/release'
 import { PLATFORM_LABEL, PLATFORMS, type AccountInfo, type Platform, type YouTubePlaylistSummary } from '@shared/types'
@@ -321,15 +321,10 @@ export function PhoneSignInDialog(): React.JSX.Element | null {
 
 function FeedbackSection({ onOpen }: { onOpen(kind: FeedbackKind): void }): React.JSX.Element {
   return (
-    <Section title="Feedback" intro="Report a problem or suggest something new. A QR code opens the form on your phone, ready to fill in and send.">
-      <SettingRow icon={<BugIcon className="size-6" />} title="Report a bug" detail="Something isn’t working right.">
-        <BpButton id="fb:bug" onPress={() => onOpen('bug')}>
-          Report
-        </BpButton>
-      </SettingRow>
-      <SettingRow icon={<LightbulbIcon className="size-6" />} title="Suggest a feature" detail="Something StreamHub should do.">
-        <BpButton id="fb:feature" onPress={() => onOpen('feature')}>
-          Suggest
+    <Section title="Feedback" intro="Report a bug or request a feature. A QR code opens the form on your phone, ready to fill in, add a screenshot and send.">
+      <SettingRow icon={<MessageSquareIcon className="size-6" />} title="Send feedback" detail="Something isn’t working, or something StreamHub should do.">
+        <BpButton id="fb:open" onPress={() => onOpen('bug')}>
+          Feedback
         </BpButton>
       </SettingRow>
     </Section>
@@ -337,7 +332,8 @@ function FeedbackSection({ onOpen }: { onOpen(kind: FeedbackKind): void }): Reac
 }
 
 /** The feedback form's QR code: GitHub's issue form, with this device and version filled in. */
-function FeedbackQr({ kind, onClose }: { kind: FeedbackKind; onClose(): void }): React.JSX.Element {
+function FeedbackQr({ kind: initialKind, onClose }: { kind: FeedbackKind; onClose(): void }): React.JSX.Element {
+  const [kind, setKind] = useState<FeedbackKind>(initialKind)
   const [image, setImage] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
@@ -366,14 +362,20 @@ function FeedbackQr({ kind, onClose }: { kind: FeedbackKind; onClose(): void }):
           <div>
             <p className="flex items-center gap-3 text-[30px] font-bold">
               {kind === 'bug' ? <BugIcon className="size-7" /> : <LightbulbIcon className="size-7" />}
-              {kind === 'bug' ? 'Report a bug' : 'Suggest a feature'}
+              {kind === 'bug' ? 'Report a Bug' : 'Request a Feature'}
             </p>
             <p className="mt-3 text-[19px] leading-snug text-white/70">
               Scan the code with your phone’s camera. The form opens on GitHub with this device and StreamHub’s version filled in; write what happened (or your
               idea) and submit it. You’ll need a free GitHub account.
             </p>
           </div>
-          <div>
+          <div className="flex gap-3">
+            <BpButton id="fb:bug" icon={<BugIcon className="size-5" />} active={kind === 'bug'} onPress={() => setKind('bug')}>
+              Report a Bug
+            </BpButton>
+            <BpButton id="fb:feature" icon={<LightbulbIcon className="size-5" />} active={kind === 'feature'} onPress={() => setKind('feature')}>
+              Request a Feature
+            </BpButton>
             <BpButton id="fb:close" autoFocus onPress={onClose}>
               Done
             </BpButton>
@@ -574,6 +576,13 @@ function UpdatesSection(): React.JSX.Element {
         detail="Looks for a new version when StreamHub opens and every few hours."
         on={app.settings.checkUpdates}
         onChange={(v) => void window.api.updateSettings({ checkUpdates: v })}
+      />
+      <Toggle
+        id="upd:beta"
+        title="Beta updates"
+        detail="Also get betas: early versions with the newest changes, which may still have bugs."
+        on={Boolean(app.settings.betaUpdates)}
+        onChange={(v) => void window.api.updateSettings({ betaUpdates: v }).then(() => window.api.checkForUpdates())}
       />
       {u.version && u.notes && ['available', 'downloading', 'ready'].includes(u.state) && <Notes title={`What's new in ${u.version}`} md={u.notes} />}
       {notes && <Notes title={`What's new in this version (${u.current})`} md={notes} />}

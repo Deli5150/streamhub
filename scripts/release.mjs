@@ -62,9 +62,22 @@ const notesFile = path.join(os.tmpdir(), `streamhub-${version}-notes.md`)
 fs.writeFileSync(notesFile, notes)
 
 const tag = `v${version}`
+// Betas (versions with a "-", e.g. 2.0.1-beta.1) are GitHub pre-releases: only beta installs and
+// people with Beta updates on get them, and "Latest" stays on the newest regular release.
+const beta = version.includes('-')
 execFileSync(
   'gh',
-  ['release', 'create', tag, '--title', `StreamHub ${version}`, '--notes-file', notesFile, ...assets.filter((a) => a.file).map((a) => a.file)],
+  [
+    'release',
+    'create',
+    tag,
+    '--title',
+    beta ? `StreamHub ${version} (beta)` : `StreamHub ${version}`,
+    '--notes-file',
+    notesFile,
+    ...(beta ? ['--prerelease', '--latest=false'] : ['--latest']),
+    ...assets.filter((a) => a.file).map((a) => a.file)
+  ],
   { cwd: root, stdio: 'inherit' }
 )
-console.log(`Published ${tag}`)
+console.log(`Published ${tag}${beta ? ' (beta)' : ''}`)

@@ -242,6 +242,8 @@ export interface Settings {
   bigPictureOnStartup: boolean
   /** Look for a new version on launch and every few hours (main/updater.ts). */
   checkUpdates: boolean
+  /** Also offer betas (GitHub pre-releases). A beta install gets them whatever this says. */
+  betaUpdates?: boolean
   /** Accelerator overrides, any number per action, e.g. { toggleSidebar: ["Control+Command+S", "F5"] }. */
   shortcuts: Partial<Record<ShortcutAction, string[]>>
   combined: CombinedGroup[]
@@ -273,6 +275,8 @@ export interface UpdateStatus {
   notes?: string
   /** Its release page. */
   page?: string
+  /** The newer version is a beta. */
+  prerelease?: boolean
   /** 0–1 while downloading. */
   progress?: number
   error?: string
