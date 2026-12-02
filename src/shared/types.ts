@@ -359,6 +359,8 @@ export interface Api {
   bigPictureOnly(): Promise<boolean>
   /** Running in Steam's Game Mode (gamescope), where the app is all that's on screen. */
   gameMode(): Promise<boolean>
+  /** Whether Google sign-in on a phone (QR code) is set up in this copy: YouTube only (Google doesn't allow Sync's Drive folder there). */
+  phoneSignInAvailable(): Promise<boolean>
   quitApp(): Promise<void>
   /**
    * Signs in to Google (Sync, or YouTube) on a phone: the code to enter shows up in the state

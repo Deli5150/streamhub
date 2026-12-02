@@ -2,6 +2,17 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.1]
+
+### Fixed
+
+- Steam Big Picture: typing with Steam's on-screen keyboard put in each letter two or three times.
+- Steam: Sync with Google (and YouTube) stopped working after switching between Desktop Mode and Game Mode, with no way to sign in again. Sign-ins now work in both. A sign-in that can't be read shows as signed out, with **Sign in**, instead of failing. Sign in once more after updating if you signed in in Desktop Mode.
+
+### New
+
+- Steam Big Picture: **Sign in with phone** for YouTube. Scan the QR code and approve on your phone, without a browser on the Deck.
+
 ## [2.0.0]
 
 StreamHub's first main release. Every version before it (1.0.0 to 1.0.22) was a beta, and they're now marked that way on GitHub.

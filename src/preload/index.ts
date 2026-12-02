@@ -44,6 +44,7 @@ const api: Api = {
   launchBigPicture: () => ipcRenderer.invoke('launch-big-picture'),
   bigPictureOnly: () => ipcRenderer.invoke('big-picture-only'),
   gameMode: () => ipcRenderer.invoke('game-mode'),
+  phoneSignInAvailable: () => ipcRenderer.invoke('phone-sign-in-available'),
   quitApp: () => ipcRenderer.invoke('quit-app'),
   phoneSignIn: (target) => ipcRenderer.invoke('google-phone-signin', target),
   cancelPhoneSignIn: () => ipcRenderer.invoke('google-phone-cancel'),

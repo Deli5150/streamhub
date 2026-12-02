@@ -67,7 +67,7 @@ A desktop app's "client secret" isn't actually secret (Google ships it in every 
 
 ## Steam Deck sign-in
 
-The Steam copy (from the Steam installer) is Big Picture only: there's no usual window, and **Settings** (the gear at the top right, or Start) covers accounts, Sync with Google, YouTube playlists, playback, updates, feedback and quitting. Every sign-in, Google's included, uses **Sign in** on the Deck (Google's opens in the browser; if Game Mode doesn't show it, sign in once from Desktop Mode). Twitch, Kick and Rumble sign-ins can also come over through Sync with Google from StreamHub on your phone or computer. To try the Big Picture only mode on another computer, start StreamHub with `--big-picture-only`.
+The Steam copy (from the Steam installer) is Big Picture only: there's no usual window, and **Settings** (the gear at the top right, or Start) covers accounts, Sync with Google, YouTube playlists, playback, updates, feedback and quitting. Every sign-in uses **Sign in** on the Deck. Google's opens in the browser; if Game Mode doesn't show it, sign in once from Desktop Mode, and it carries over to Game Mode. YouTube also has **Sign in with phone**: a QR code opens google.com/device on your phone, where you enter the code shown and approve. That needs a second OAuth client of the **TVs and Limited Input devices** type, set as `MAIN_VITE_GOOGLE_TV_CLIENT_ID` and `MAIN_VITE_GOOGLE_TV_CLIENT_SECRET` in `.env`. Sync with Google can't sign in this way, because Google doesn't allow its Drive app folder from TVs. Twitch, Kick and Rumble sign-ins can also come over through Sync with Google from StreamHub on your phone or computer. To try the Big Picture only mode on another computer, start StreamHub with `--big-picture-only`.
 
 ## Sync with Google
 
