@@ -4,6 +4,7 @@ import { Image } from 'expo-image'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { Icon } from './Icon'
+import { PlatformLogo } from './PlatformLogo'
 import type { Channel, LiveInfo, Platform } from '@shared/types'
 import { PLATFORM_LABEL } from '@shared/types'
 import { FLOATING_DOCK_SPACE, useFloatingDock } from './FloatingDock'
@@ -201,8 +202,23 @@ export function Chip({ label, active, color, onPress, icon }: { label: string; a
   )
 }
 
+/** A platform filter: its logo (in its color, or white on its color when picked). */
 export function PlatformChip({ platform, active, onPress }: { platform: Platform; active: boolean; onPress(): void }): React.JSX.Element {
-  return <Chip label={PLATFORM_LABEL[platform]} active={active} color={PLATFORM_COLOR[platform]} onPress={onPress} />
+  const c = useColors()
+  const color = PLATFORM_COLOR[platform]
+  // X's slate gray is too dim on its own; it takes the text color until picked.
+  const fg = active ? (platform === 'kick' ? '#000' : '#fff') : platform === 'x' ? c.fg2 : color
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.chip, styles.logoChip, { backgroundColor: active ? color : c.bg2 }]}
+      accessibilityRole="button"
+      accessibilityLabel={PLATFORM_LABEL[platform]}
+      accessibilityState={{ selected: active }}
+    >
+      <PlatformLogo platform={platform} color={fg} />
+    </Pressable>
+  )
 }
 
 export function Button({
@@ -326,6 +342,7 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13, marginTop: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 32, borderRadius: 16 },
+  logoChip: { minWidth: 48, justifyContent: 'center', paddingHorizontal: 14 },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 10 },
   iconButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10, flex: 1 },

@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.7]
+
+### Changed
+
+- Phones: the platform tabs on the Live and Channels pages show each platform's logo instead of its name.
+
 ## [2.0.1-beta.6]
 
 ### Changed
