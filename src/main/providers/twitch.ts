@@ -1,6 +1,6 @@
 import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type TogetherChannel, type LiveInfo, type MediaItem } from '@shared/types'
 import { parseCount } from '@shared/urls'
-import { readPage, type Slot } from '../hidden'
+import { readPage, SIGNED_OUT, type Slot } from '../hidden'
 import { getJson, sessionFor } from '../net'
 import { store } from '../store'
 import {
@@ -120,6 +120,29 @@ export const twitch: Provider = {
   },
 
   getLiveSignedOut: (channels) => publicLive(channels),
+
+  async follow(ch) {
+    // Twitch's follow call needs the integrity token its own page makes, so the channel's page is
+    // loaded (out of sight, signed in) and its Follow button pressed, waiting for it to turn into
+    // the Unfollow button.
+    const result = await readPage<string>(
+      'twitch',
+      'action',
+      `https://www.twitch.tv/${encodeURIComponent(ch.id)}`,
+      `(() => {
+        if (document.querySelector('[data-a-target="unfollow-button"]')) return 'following'
+        const button = document.querySelector('button[data-a-target="follow-button"]')
+        if (!button) return document.querySelector('[data-a-target="login-button"]') ? ${JSON.stringify(SIGNED_OUT)} : null
+        if (!window.__shFollowClicked || Date.now() - window.__shFollowClicked > 5000) {
+          window.__shFollowClicked = Date.now()
+          button.click()
+        }
+        return null
+      })()`,
+      30_000
+    )
+    if (result !== 'following') throw new Error("Twitch didn't confirm the follow")
+  },
 
   async getChannelPage(ch, opts) {
     // Twitch's API gives the first page of past broadcasts and clips in a fraction of a second;

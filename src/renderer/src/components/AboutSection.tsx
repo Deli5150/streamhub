@@ -150,7 +150,7 @@ function ExternalLink({ href, className, children }: { href: string; className?:
 const LINK_RE = /\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|https:\/\/[^\s<>()"']+[^\s<>()"'.,;:!?]/g
 
 /** Text with its links made clickable (only https, the only scheme openExternal accepts). */
-function linkify(text: string): React.ReactNode[] {
+export function linkify(text: string): React.ReactNode[] {
   const out: React.ReactNode[] = []
   let last = 0
   for (const m of text.matchAll(LINK_RE)) {

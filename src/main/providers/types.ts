@@ -29,6 +29,8 @@ export interface Provider {
   getAbout(ch: Channel, live?: LiveInfo): Promise<ChannelAbout>
   /** Channels streaming with this one, or mentioned in its title (Twitch only). */
   getTogether?(ch: Channel, live?: LiveInfo): Promise<TogetherChannel[]>
+  /** Follows this channel on the platform, as the signed-in account (Twitch only). */
+  follow?(ch: Channel): Promise<void>
   /** YouTube: the signed-in account's playlists (Liked videos first). */
   getPlaylists?(): Promise<YouTubePlaylistSummary[]>
   /** YouTube: a playlist's playable videos, in order, as Watch Later-style entries. */

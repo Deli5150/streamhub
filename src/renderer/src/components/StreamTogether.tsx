@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ExternalLinkIcon, UsersIcon } from 'lucide-react'
+import { UsersIcon } from 'lucide-react'
 import { channelKey, type Channel, type TogetherChannel } from '@shared/types'
 import { useUi } from '../store'
 import { ChannelAvatar } from './ChannelAvatar'
 
 /**
  * Under a live stream: the channels it's streaming with (Twitch shared chat / Stream Together) and
- * the channels its title @mentions. Followed channels open in the app; others open on Twitch.
+ * the channels its title @mentions. Each opens in the app; one you don't follow opens as a guest,
+ * with a Follow button (Watch.tsx).
  */
 export function StreamTogether({ channel, title }: { channel: Channel; title: string }): React.JSX.Element | null {
   const [found, setFound] = useState<TogetherChannel[]>([])
@@ -52,15 +53,15 @@ function Chip({ channel: c }: { channel: TogetherChannel }): React.JSX.Element {
   const { app, go } = useUi()
   const key = channelKey(c.platform, c.login)
   const followed = Boolean(app?.channels.some((ch) => ch.key === key))
-  const open = (): void => {
-    if (followed) go({ kind: 'watch', key })
-    else window.api.openExternal(`https://www.twitch.tv/${c.login}`)
+  const open = async (): Promise<void> => {
+    if (!followed) await window.api.watchGuest({ key, platform: c.platform, id: c.login, displayName: c.displayName, avatarUrl: c.avatarUrl }).catch(() => {})
+    go({ kind: 'watch', key })
   }
   return (
     <button
       type="button"
-      onClick={open}
-      title={`${followed ? 'Watch' : 'Open on Twitch:'} ${c.displayName}${c.live ? ' (live)' : ' (offline)'}`}
+      onClick={() => void open()}
+      title={`Watch ${c.displayName}${c.live ? ' (live)' : ' (offline)'}${followed ? '' : ' — not followed'}`}
       className="flex h-8 items-center gap-1.5 rounded-pill bg-control-subtle py-1 pr-3 pl-1 ring-1 ring-separator transition-colors hover:bg-control"
     >
       <span className={`relative shrink-0 rounded-full ${c.live ? 'ring-2 ring-support-red' : ''}`}>
@@ -68,7 +69,6 @@ function Chip({ channel: c }: { channel: TogetherChannel }): React.JSX.Element {
       </span>
       <span className="text-small-strong text-primary">{c.displayName}</span>
       {c.live && <span className="text-small-strong text-support-red">Live</span>}
-      {!followed && <ExternalLinkIcon className="size-3 text-tertiary" strokeWidth={2.5} />}
     </button>
   )
 }

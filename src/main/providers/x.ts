@@ -1,7 +1,7 @@
-import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type XChatMessage } from '@shared/types'
-import { AuthError, browserUserAgent, getJson, mapLimit, request, sessionFor, streamLines } from '../net'
+import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type MediaItem, type XChatMessage, type XPost, type XTab } from '@shared/types'
+import { AuthError, browserUserAgent, getJson, getText, mapLimit, request, sessionFor, streamLines } from '../net'
 import { store } from '../store'
-import { parseFleetline, parseXChat, type FleetVideo } from './parsers'
+import { parseFleetline, parseXBroadcasts, parseXChat, parseXOperations, parseXTimeline, type FleetVideo, type XOperation } from './parsers'
 import { loginWindow, type Provider } from './types'
 
 // X (Twitter) has no free API for any of this, so StreamHub uses the same internal endpoints x.com's
@@ -91,6 +91,14 @@ async function hlsUrl(broadcastId: string): Promise<string | undefined> {
   return url
 }
 
+/** A broadcast's replay (an HLS link), when X kept one. */
+async function replayUrl(mediaKey: string): Promise<string | undefined> {
+  const status = await xApi<{ source?: { noRedirectPlaybackUrl?: string; location?: string } }>(
+    `/1.1/live_video_stream/status/${mediaKey}?client=web&use_syndication_guest_id=false&cookie_set_host=x.com`
+  )
+  return status.source?.noRedirectPlaybackUrl || status.source?.location
+}
+
 async function liveInfo(videos: FleetVideo[]): Promise<LiveInfo[]> {
   const live = await mapLimit(videos, 4, async (v): Promise<LiveInfo> => {
     if (v.twitter_username) handles.set(v.twitter_id!, v.twitter_username)
@@ -158,12 +166,23 @@ export const x: Provider = {
     return liveInfo(lastLive)
   },
 
-  async getChannelPage() {
-    // X keeps past broadcasts as posts on the profile; StreamHub shows the live one only.
-    return { streams: [], videos: [], clips: [], cursors: { streams: null, videos: null, clips: null }, hasVideos: false, clipsLabel: null } satisfies ChannelPageData
+  async getChannelPage(ch) {
+    // Past broadcasts (the profile's Live tab) and videos (its Videos tab) fill the usual Past streams
+    // and Videos tabs; posts, replies, reposts and photos are drawn by StreamHub (xTimeline).
+    const [streams, videos] = await Promise.all([pastBroadcasts(ch.id), videoPosts(ch.id)])
+    return {
+      streams: streams.items,
+      videos: videos.items,
+      clips: [],
+      cursors: { streams: streams.cursor, videos: videos.cursor, clips: null },
+      hasVideos: true,
+      clipsLabel: null
+    } satisfies ChannelPageData
   },
 
-  async loadMore() {
+  async loadMore(ch, category, cursor) {
+    if (category === 'streams') return pastBroadcasts(ch.id, cursor)
+    if (category === 'videos') return videoPosts(ch.id, cursor)
     return { items: [], cursor: null }
   },
 
@@ -177,6 +196,95 @@ export const x: Provider = {
       panels: []
     }
   }
+}
+
+// ---------- Profile timelines ----------
+
+/** The profile tabs StreamHub reads, by x.com's GraphQL operation names. */
+const TIMELINES = {
+  posts: 'UserOriginalsTimeline',
+  replies: 'UserRepliesTimeline',
+  reposts: 'UserRepostsTimeline',
+  photos: 'UserPhotoTimeline',
+  videos: 'UserVideoTimeline',
+  live: 'UserLiveTimeline'
+} as const
+
+/**
+ * x.com's GraphQL operations, read from its main script: their query ids change with each release
+ * of x.com. Read once per run, and again after a call stops working (a new release).
+ */
+let operations: Promise<Record<string, XOperation>> | null = null
+function loadOperations(): Promise<Record<string, XOperation>> {
+  operations ??= (async () => {
+    const home = await getText('x', 'https://x.com/home', { headers: { 'User-Agent': browserUserAgent() } })
+    const main = home.match(/https:\/\/abs\.twimg\.com\/responsive-web\/client-web[\w-]*\/main\.[\w]+\.js/)?.[0]
+    if (!main) throw new Error("x: couldn't find x.com's main script")
+    const found = parseXOperations(await getText('x', main), Object.values(TIMELINES))
+    if (!Object.keys(found).length) throw new Error("x: x.com's main script has no profile timelines")
+    return found
+  })()
+  operations.catch(() => (operations = null))
+  return operations
+}
+
+/** A page of a profile timeline: the raw GraphQL answer. */
+async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId: string, cursor?: string, retried = false): Promise<unknown> {
+  const op = (await loadOperations())[name]
+  if (!op) throw new Error(`x: ${name} isn't available`)
+  const variables = { userId, count: 20, includePromotedContent: false, withVoice: true, ...(cursor ? { cursor } : {}) }
+  const on = (keys: string[]): string => encodeURIComponent(JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
+  try {
+    return await xApi(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
+  } catch (e) {
+    // An old query id (x.com updated while StreamHub ran): read the new ones and try once more.
+    if (retried || e instanceof AuthError) throw e
+    operations = null
+    return timeline(name, userId, cursor, true)
+  }
+}
+
+const ago = (iso?: string): string | undefined => {
+  if (!iso) return undefined
+  const s = (Date.now() - Date.parse(iso)) / 1000
+  const [n, unit] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : s < 86400 * 30 ? [s / 86400, 'day'] : s < 86400 * 365 ? [s / (86400 * 30), 'month'] : [s / (86400 * 365), 'year']
+  const k = Math.max(1, Math.floor(n))
+  return `${k} ${unit}${k === 1 ? '' : 's'} ago`
+}
+const views = (n?: number): string | undefined => (n === undefined ? undefined : `${n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : n} views`)
+const duration = (ms?: number): string | undefined => {
+  if (!ms) return undefined
+  const t = Math.round(ms / 1000)
+  const [h, m, s] = [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60]
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+}
+
+/** Past broadcasts with a replay, as videos to play (the replay's HLS link). */
+async function pastBroadcasts(userId: string, cursor?: string): Promise<{ items: MediaItem[]; cursor: string | null }> {
+  const page = parseXBroadcasts(await timeline(TIMELINES.live, userId, cursor))
+  const ended = page.broadcasts.filter((b) => b.state !== 'RUNNING' && b.mediaKey)
+  const items = await mapLimit(ended, 6, async (b): Promise<MediaItem | null> => {
+    const hls = await replayUrl(b.mediaKey!).catch(() => undefined)
+    return hls
+      ? { id: b.broadcastId, kind: 'vod', title: b.title, thumbnail: b.thumbnail, publishedAt: b.createdAt, publishedText: ago(b.createdAt), viewCountText: views(b.views), hlsUrl: hls }
+      : null
+  })
+  return { items: items.filter((m): m is MediaItem => Boolean(m)), cursor: page.cursor }
+}
+
+/** The profile's videos (its Videos tab), each played from its MP4. */
+async function videoPosts(userId: string, cursor?: string): Promise<{ items: MediaItem[]; cursor: string | null }> {
+  const page = parseXTimeline(await timeline(TIMELINES.videos, userId, cursor))
+  const items = page.posts.flatMap((p): MediaItem[] => {
+    const v = p.media.find((m) => m.type === 'video' && m.videoUrl)
+    return v ? [{ id: p.id, kind: 'video', title: p.text || 'Video', thumbnail: v.url, durationText: duration(v.durationMs), publishedAt: p.createdAt, publishedText: ago(p.createdAt), viewCountText: views(p.counts.views), playUrl: v.videoUrl }] : []
+  })
+  return { items, cursor: page.cursor }
+}
+
+/** A page of a profile's posts, replies, reposts or photos. */
+export async function xTimeline(userId: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }> {
+  return parseXTimeline(await timeline(TIMELINES[tab], userId, cursor), { threads: tab === 'replies' })
 }
 
 /** The @handle of a followed account, when known (for links to its profile). */

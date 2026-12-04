@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpDownIcon, BookmarkCheckIcon, BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, ListPlusIcon, ListVideoIcon, ListXIcon, Loader2Icon, PictureInPicture2Icon, PlayIcon, RadioIcon, UsersIcon, XIcon } from 'lucide-react'
-import type { Channel, ChannelPageData, ChannelPlaylist, LiveInfo, MediaCategory, MediaItem } from '@shared/types'
+import { X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type XTab } from '@shared/types'
 import { channelPageUrl, shortEmbedUrl } from '@shared/urls'
 import { useChannelBrowse, type ChannelBrowse } from '../lib/channelBrowse'
 import { groupOf } from '../lib/combined'
@@ -17,6 +17,8 @@ import { Thumbnail } from './Thumbnail'
 import { SaveForLaterButton } from './SaveForLater'
 import { CastButton, CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
+import { FollowButton } from './FollowButton'
+import { XTimeline } from './XTimeline'
 import { Button, EmptyState, SearchInput, useContextMenu } from './ui'
 import { WebView } from './WebView'
 
@@ -24,6 +26,7 @@ type ClipWindow = 'all' | '24h' | '7d' | '30d'
 const CLIP_WINDOW_MS: Record<Exclude<ClipWindow, 'all'>, number> = { '24h': 864e5, '7d': 7 * 864e5, '30d': 30 * 864e5 }
 const CLIP_WINDOW_LABEL: Record<Exclude<ClipWindow, 'all'>, string> = { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' }
 const REFRESH_MS = 5 * 60_000
+const isXTab = (t: MediaCategory | XTab): t is XTab => X_TABS.includes(t as XTab)
 
 /** Each platform's tabs, so they show immediately while the page loads. */
 const PLATFORM_TABS: Record<Channel['platform'], { hasVideos: boolean; clipsLabel: ChannelPageData['clipsLabel'] }> = {
@@ -42,7 +45,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   const meta = PLATFORM_META[channel.platform]
   const [page, setPage] = useState<ChannelPageData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<MediaCategory>('streams')
+  const [tab, setTab] = useState<MediaCategory | XTab>(channel.platform === 'x' ? 'posts' : 'streams')
   // Set once you pick a tab, so the page never switches tabs on you after that.
   const pickedTab = useRef(false)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
@@ -58,7 +61,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
     let cancelled = false
     setPage(null)
     setError(null)
-    setTab('streams')
+    setTab(channel.platform === 'x' ? 'posts' : 'streams')
     pickedTab.current = false
     setPlaying(null)
     setQuery('')
@@ -83,7 +86,10 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
 
   // A channel with no past streams opens on its videos, or else its clips (Twitch, Kick) or Shorts.
   useEffect(() => {
-    if (pickedTab.current || !page || page.streams.length > 0) return
+    if (pickedTab.current || !page) return
+    // X opens on its posts, or its past broadcasts when it has any.
+    if (channel.platform === 'x') return void (page.streams.length > 0 && setTab('streams'))
+    if (page.streams.length > 0) return
     if (page.hasVideos && page.videos.length > 0) setTab('videos')
     else if (page.clipsLabel && page.clips.length > 0) setTab('clips')
   }, [page])
@@ -175,12 +181,25 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   }
 
   const { hasVideos, clipsLabel } = page ?? PLATFORM_TABS[channel.platform]
-  const tabs: Array<{ id: MediaCategory; label: string }> = [
-    { id: 'streams', label: 'Past streams' },
-    ...(hasVideos ? [{ id: 'videos' as const, label: 'Videos' }] : []),
-    ...(clipsLabel ? [{ id: 'clips' as const, label: clipsLabel }] : [])
-  ]
-  const items = tab === 'clips' ? clips : (page?.[tab] ?? [])
+  const tabs: Array<{ id: MediaCategory | XTab; label: string }> =
+    channel.platform === 'x'
+      ? [
+          // Past broadcasts only when the account has any.
+          ...(page?.streams.length ? [{ id: 'streams' as const, label: 'Past streams' }] : []),
+          { id: 'posts', label: 'Posts' },
+          { id: 'replies', label: 'Replies' },
+          { id: 'reposts', label: 'Reposts' },
+          { id: 'videos', label: 'Videos' },
+          { id: 'photos', label: 'Photos' }
+        ]
+      : [
+          { id: 'streams', label: 'Past streams' },
+          ...(hasVideos ? [{ id: 'videos' as const, label: 'Videos' }] : []),
+          ...(clipsLabel ? [{ id: 'clips' as const, label: clipsLabel }] : [])
+        ]
+  const xTab = isXTab(tab) ? tab : null
+  const mediaTab: MediaCategory = isXTab(tab) ? 'streams' : tab
+  const items = mediaTab === 'clips' ? clips : (page?.[mediaTab] ?? [])
   const emptyText =
     tab === 'clips' && clipWindow !== 'all' && page?.clips.length
       ? `No ${clipsLabel?.toLowerCase()} from the ${CLIP_WINDOW_LABEL[clipWindow].toLowerCase()}.`
@@ -236,6 +255,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
                 <span className="text-small-strong text-white">Back to live</span>
               </button>
             )}
+            <FollowButton channel={channel} />
             <Button onClick={() => window.api.openExternal(channelPageUrl(channel))}>
               <ExternalLinkIcon className="size-3.5" strokeWidth={2.25} />
               Open on {meta.label}
@@ -307,7 +327,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
                 }`}
               >
                 {t.label}
-                {page && <span className="ml-1.5 text-tertiary tabular-nums">{(t.id === 'clips' ? page.clips : page[t.id]).length}{page.cursors[t.id] ? '+' : ''}</span>}
+                {page && !isXTab(t.id) && <span className="ml-1.5 text-tertiary tabular-nums">{(t.id === 'clips' ? page.clips : page[t.id]).length}{page.cursors[t.id] ? '+' : ''}</span>}
               </button>
             ))}
           </div>
@@ -360,7 +380,9 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           )}
         </div>
 
-        {error && !page ? (
+        {xTab ? (
+          <XTimeline key={xTab} channelKey={channel.key} tab={xTab} emptyText={`No ${xTab} on this account.`} />
+        ) : error && !page ? (
           <EmptyState icon={<RadioIcon className="size-8 text-tertiary" />} title="Couldn't load this channel" description={error}>
             <Button onClick={() => window.api.openExternal(channelPageUrl(channel))}>Open on {meta.label}</Button>
           </EmptyState>
@@ -375,9 +397,9 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
             platform={channel.platform}
             onPlay={setPlaying}
             onContextMenu={openVideoMenu}
-            hasMore={Boolean(page?.cursors[tab])}
-            loadingMore={loadingMore === tab}
-            onLoadMore={() => void loadMore(tab)}
+            hasMore={Boolean(page?.cursors[mediaTab])}
+            loadingMore={loadingMore === mediaTab}
+            onLoadMore={() => void loadMore(mediaTab)}
           />
         )}
       </div>

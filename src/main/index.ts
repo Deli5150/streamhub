@@ -1,7 +1,7 @@
 import { iconForNewWindow, startAppIcon } from './appIcon'
 import { app, BrowserWindow, ipcMain, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
-import { PLATFORMS, type ChatTarget, type MediaCategory, type Platform, type Settings } from '@shared/types'
+import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategory, type Platform, type Settings } from '@shared/types'
 import { setupAppMenu } from './appMenu'
 import { flushCookies, startSessionKeeper } from './sessionKeeper'
 import { captureLog, recentLog } from './log'
@@ -21,6 +21,7 @@ import { youtubeChapters } from './providers/youtube'
 import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
 import { installTwitchAdFilter, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages } from './providers/x'
+import { X_TABS, type XTab } from '@shared/types'
 import { chatEmotes, prepareChat, rememberYouTubeEmotes, sendChat } from './chat'
 import { TWITCH_PLAYER_PARTITION } from '@shared/urls'
 import { version } from '../../package.json'
@@ -198,6 +199,13 @@ function registerIpc(): void {
   ipcMain.handle('channel-playlists', (_, key: string, cursor?: string) => actions.getChannelPlaylists(String(key), cursor ? String(cursor) : undefined))
   ipcMain.handle('playlist-page', (_, id: string, cursor?: string) => actions.getPlaylistPage(String(id), cursor ? String(cursor) : undefined))
   ipcMain.handle('channel-together', (_, key: string) => actions.getTogether(String(key)))
+  ipcMain.handle('watch-guest', (_, ch: Partial<Channel> | null) => {
+    if (!ch || !isPlatform(ch.platform) || !ID.test(String(ch.id))) throw new Error('Not a channel')
+    const avatarUrl = typeof ch.avatarUrl === 'string' && /^https:\/\//.test(ch.avatarUrl) ? ch.avatarUrl : undefined
+    const displayName = typeof ch.displayName === 'string' && ch.displayName.trim() ? ch.displayName.slice(0, 100) : String(ch.id)
+    return actions.watchGuest({ key: channelKey(ch.platform, String(ch.id)), platform: ch.platform, id: String(ch.id), displayName, avatarUrl })
+  })
+  ipcMain.handle('follow-channel', (_, key: string) => actions.follow(String(key)))
   ipcMain.handle('toggle-mute', (_, key: string) => actions.toggleMute(String(key)))
   ipcMain.handle('accent-color', () =>
     isMac || process.platform === 'win32' ? `#${systemPreferences.getAccentColor().slice(0, 6)}` : null
@@ -235,6 +243,11 @@ function registerIpc(): void {
   })
   ipcMain.handle('x-chat', (_, id: unknown, cursor: unknown) =>
     typeof id === 'string' && /^\w+$/.test(id) ? xChatMessages(id, typeof cursor === 'string' && /^\d+$/.test(cursor) ? cursor : undefined) : { messages: [], cursor: undefined }
+  )
+  ipcMain.handle('x-timeline', (_, key: unknown, tab: unknown, cursor: unknown) =>
+    typeof key === 'string' && X_TABS.includes(tab as XTab)
+      ? actions.xTimeline(key, tab as XTab, typeof cursor === 'string' && cursor.length < 500 ? cursor : undefined)
+      : { posts: [], cursor: null }
   )
   ipcMain.handle('chat-emotes', (_, t: unknown) => (isChatTarget(t) ? chatEmotes(t).catch(() => []) : []))
   ipcMain.on('chat-emotes-seen', (_, t: unknown, seen: unknown) => {

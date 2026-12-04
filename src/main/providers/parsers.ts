@@ -1,6 +1,6 @@
 // Pure parsers for scraped / unofficial responses. Kept free of Electron imports so they can be unit tested.
 import * as cheerio from 'cheerio'
-import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type XChatMessage, type YouTubePlaylistSummary } from '@shared/types'
+import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type XChatMessage, type XMedia, type XPost, type YouTubePlaylistSummary } from '@shared/types'
 import { parseCount, rumbleEmbedId } from '@shared/urls'
 
 // ---------- YouTube RSS ----------
@@ -1127,3 +1127,176 @@ export function parseXChat(lines: string[]): XChatMessage[] {
   return out
 }
 
+
+// ---------- X profile timelines (GraphQL) ----------
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- X's timeline JSON is deep and loosely shaped. */
+
+/** X's dates ("Wed Dec 02 02:21:34 +0000 2026") as ISO. */
+const xDate = (d: unknown): string | undefined => {
+  const t = typeof d === 'string' ? Date.parse(d) : NaN
+  return Number.isNaN(t) ? undefined : new Date(t).toISOString()
+}
+
+const unescapeHtml = (s: string): string => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+/** A post's text as shown: without the leading @replies and the trailing media link, links expanded. */
+function xText(tweet: any): string {
+  const legacy = tweet.legacy ?? {}
+  const note = tweet.note_tweet?.note_tweet_results?.result?.text
+  let text: string
+  if (typeof note === 'string') text = note
+  else {
+    const full = Array.from(String(legacy.full_text ?? ''))
+    const [start, end] = Array.isArray(legacy.display_text_range) ? legacy.display_text_range : [0, full.length]
+    text = full.slice(start, end).join('')
+  }
+  for (const u of legacy.entities?.urls ?? []) if (u?.url && u.expanded_url) text = text.split(u.url).join(u.expanded_url)
+  for (const m of legacy.entities?.media ?? []) if (m?.url) text = text.split(m.url).join('')
+  return unescapeHtml(text).trim()
+}
+
+function xMedia(tweet: any): XMedia[] {
+  return (tweet.legacy?.extended_entities?.media ?? []).flatMap((m: any): XMedia[] => {
+    if (!m?.media_url_https) return []
+    const size = { width: m.original_info?.width, height: m.original_info?.height }
+    if (m.type === 'photo') return [{ type: 'photo', url: m.media_url_https, ...size }]
+    const mp4s = (m.video_info?.variants ?? []).filter((v: any) => v?.content_type === 'video/mp4' && v.url)
+    // The sharpest MP4 (GIFs have one, without a bitrate).
+    const best = mp4s.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0]
+    return [{ type: m.type === 'animated_gif' ? 'gif' : 'video', url: m.media_url_https, videoUrl: best?.url, durationMs: m.video_info?.duration_millis, ...size }]
+  })
+}
+
+const num = (n: unknown): number | undefined => {
+  const v = typeof n === 'string' ? Number(n) : n
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined
+}
+
+/** The tweet inside a timeline item (unwrapping "with visibility results"), or null for anything else. */
+const unwrapTweet = (r: any): any => (r?.__typename === 'TweetWithVisibilityResults' ? r.tweet : r?.__typename === 'Tweet' || r?.legacy ? r : null)
+
+function xAuthor(tweet: any): XPost['author'] {
+  const u = tweet.core?.user_results?.result ?? {}
+  const handle = u.core?.screen_name ?? u.legacy?.screen_name ?? ''
+  const avatar = u.avatar?.image_url ?? u.legacy?.profile_image_url_https
+  return { name: u.core?.name ?? u.legacy?.name ?? handle, handle, avatar: typeof avatar === 'string' ? avatar.replace(/_normal(\.\w+)$/, '_bigger$1') : undefined }
+}
+
+function xPost(tweet: any): Omit<XPost, 'quoted' | 'thread' | 'repostedBy' | 'counts'> & { counts: XPost['counts'] } {
+  const legacy = tweet.legacy ?? {}
+  const author = xAuthor(tweet)
+  const id = String(legacy.id_str ?? tweet.rest_id ?? '')
+  return {
+    id,
+    url: `https://x.com/${author.handle || 'i/web'}/status/${id}`,
+    author,
+    text: xText(tweet),
+    createdAt: xDate(legacy.created_at),
+    replyTo: legacy.in_reply_to_screen_name || undefined,
+    counts: { replies: num(legacy.reply_count), reposts: num(legacy.retweet_count), likes: num(legacy.favorite_count), views: num(tweet.views?.count) },
+    media: xMedia(tweet)
+  }
+}
+
+/** Every timeline item, in order, with the conversation module it's in (replies come in modules). */
+function xTimelineItems(json: any): { items: Array<{ result: any; module?: string; pinned?: boolean }>; cursor: string | null } {
+  const instructions: any[] = json?.data?.user?.result?.timeline?.timeline?.instructions ?? json?.data?.user?.result?.timeline_v2?.timeline?.instructions ?? []
+  const items: Array<{ result: any; module?: string; pinned?: boolean }> = []
+  let cursor: string | null = null
+  for (const ins of instructions) {
+    const entries: any[] = ins.entries ?? (ins.entry ? [ins.entry] : [])
+    for (const e of entries) {
+      const c = e?.content
+      if (c?.cursorType === 'Bottom') cursor = c.value ?? null
+      else if (c?.itemContent) items.push({ result: c.itemContent.tweet_results?.result, pinned: ins.type === 'TimelinePinEntry' })
+      else if (Array.isArray(c?.items)) for (const it of c.items) items.push({ result: it?.item?.itemContent?.tweet_results?.result, module: e.entryId })
+    }
+    // Later pages of a grid (Photos) add to the first page's module.
+    for (const it of ins.moduleItems ?? []) items.push({ result: it?.item?.itemContent?.tweet_results?.result, module: ins.moduleEntryId })
+  }
+  return { items, cursor }
+}
+
+/**
+ * A page of an X profile timeline (UserOriginalsTimeline, UserRepliesTimeline, UserRepostsTimeline,
+ * UserPhotoTimeline …): its posts, and the cursor for the next page (null at the end, or when the
+ * page brought nothing new).
+ */
+export function parseXTimeline(json: unknown, opts: { threads?: boolean } = {}): { posts: XPost[]; cursor: string | null } {
+  const { items, cursor } = xTimelineItems(json)
+  const posts: XPost[] = []
+  for (const { result, module } of items) {
+    const tweet = unwrapTweet(result)
+    if (!tweet) continue
+    const reposted = unwrapTweet(tweet.legacy?.retweeted_status_result?.result)
+    const post: XPost = reposted ? { ...xPost(reposted), repostedBy: xAuthor(tweet).name } : xPost(tweet)
+    if (!post.id) continue
+    const source = reposted ?? tweet
+    const quoted = unwrapTweet(source.quoted_status_result?.result)
+    if (quoted) {
+      const { counts: _counts, ...q } = xPost(quoted)
+      post.quoted = q
+    }
+    if (opts.threads && module) post.thread = module
+    posts.push(post)
+  }
+  return { posts, cursor: posts.length ? cursor : null }
+}
+
+/** A past broadcast from an X profile's Live tab (UserLiveTimeline). */
+export interface XBroadcast {
+  broadcastId: string
+  mediaKey?: string
+  tweetId: string
+  title: string
+  thumbnail?: string
+  state?: string
+  createdAt?: string
+  views?: number
+}
+
+/** The broadcasts on a page of an X profile's Live tab (posts carrying a broadcast card). */
+export function parseXBroadcasts(json: unknown): { broadcasts: XBroadcast[]; cursor: string | null } {
+  const { items, cursor } = xTimelineItems(json)
+  const broadcasts: XBroadcast[] = []
+  for (const { result } of items) {
+    const tweet = unwrapTweet(result)
+    const card = tweet?.card?.legacy
+    if (!card || !/:broadcast$|^broadcast$/.test(String(card.name))) continue
+    const v = Object.fromEntries((card.binding_values ?? []).map((b: any) => [b.key, b.value]))
+    const str = (k: string): string | undefined => v[k]?.string_value
+    const broadcastId = str('broadcast_id')
+    if (!broadcastId) continue
+    broadcasts.push({
+      broadcastId,
+      mediaKey: str('broadcast_media_key'),
+      tweetId: String(tweet.legacy?.id_str ?? tweet.rest_id ?? ''),
+      title: str('broadcast_title') || xText(tweet) || 'Broadcast',
+      thumbnail: v.broadcast_thumbnail_large?.image_value?.url ?? v.broadcast_thumbnail?.image_value?.url,
+      state: str('broadcast_state'),
+      createdAt: xDate(tweet.legacy?.created_at),
+      views: num(tweet.views?.count)
+    })
+  }
+  return { broadcasts, cursor: broadcasts.length ? cursor : null }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** A GraphQL operation in x.com's main script: its query id and the feature flags and field toggles it takes. */
+export interface XOperation {
+  queryId: string
+  features: string[]
+  fieldToggles: string[]
+}
+
+/** The operations named `names` in x.com's main script (their query ids change with each x.com release). */
+export function parseXOperations(script: string, names: string[]): Record<string, XOperation> {
+  const list = (s: string | undefined): string[] => (s ? [...s.matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [])
+  const out: Record<string, XOperation> = {}
+  for (const name of names) {
+    const m = script.match(new RegExp(`queryId:"([^"]+)",operationName:"${name}",operationType:"\\w+",metadata:\\{featureSwitches:\\[([^\\]]*)\\],fieldToggles:\\[([^\\]]*)\\]`))
+    if (m) out[name] = { queryId: m[1], features: list(m[2]), fieldToggles: list(m[3]) }
+  }
+  return out
+}

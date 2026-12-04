@@ -192,6 +192,43 @@ export interface ChatTarget {
   channelName?: string
 }
 
+/** A photo, video or GIF in an X post. */
+export interface XMedia {
+  type: 'photo' | 'video' | 'gif'
+  /** The photo, or the video's poster frame. */
+  url: string
+  /** Videos and GIFs: an MP4 to play. */
+  videoUrl?: string
+  width?: number
+  height?: number
+  durationMs?: number
+}
+
+/** A post on an X profile (its Posts, Replies, Reposts and Photos tabs). */
+export interface XPost {
+  id: string
+  /** The post on x.com. */
+  url: string
+  author: { name: string; handle: string; avatar?: string }
+  text: string
+  /** ISO date. */
+  createdAt?: string
+  /** The @handle this answers. */
+  replyTo?: string
+  /** A repost: the name of the account that reposted it (the post itself is someone else's). */
+  repostedBy?: string
+  /** Replies tab: posts in the same conversation share this, oldest first. */
+  thread?: string
+  counts: { replies?: number; reposts?: number; likes?: number; views?: number }
+  media: XMedia[]
+  /** A quoted post. */
+  quoted?: Omit<XPost, 'quoted' | 'thread' | 'repostedBy' | 'counts'>
+}
+
+/** The X profile tabs StreamHub draws as posts (past broadcasts and videos are the usual Past streams and Videos tabs). */
+export type XTab = 'posts' | 'replies' | 'reposts' | 'photos'
+export const X_TABS: XTab[] = ['posts', 'replies', 'reposts', 'photos']
+
 /** A message in an X stream's chat (drawn by StreamHub; X has no chat page to show). */
 export interface XChatMessage {
   /** X's timestamp id (nanoseconds), also the feed's cursor. */
@@ -313,6 +350,8 @@ export interface PhoneSignIn {
 
 export interface AppState {
   channels: Channel[]
+  /** Channels you don't follow, opened to watch from a link (see Api.watchGuest). */
+  guests?: Channel[]
   live: Record<string, LiveInfo>
   accounts: AccountInfo[]
   muted: string[]
@@ -347,6 +386,10 @@ export interface Api {
   getPlaylistPage(id: string, cursor?: string): Promise<MediaPage>
   /** Channels the live channel is streaming with, or mentions in its title (Twitch). */
   getTogether(key: string): Promise<TogetherChannel[]>
+  /** Opens a channel you don't follow for watching (its key works like a followed one's until StreamHub quits). */
+  watchGuest(channel: Channel): Promise<string>
+  /** Follows a channel opened with watchGuest, on its platform (Twitch). */
+  followChannel(key: string): Promise<{ ok: boolean; error?: string }>
   toggleMute(key: string): Promise<void>
   openExternal(url: string): Promise<void>
   /** For the Feedback button: the app's version, whether this is the Steam copy, and the recent log (safe to post). */
@@ -388,6 +431,8 @@ export interface Api {
    * couple of seconds for new ones; call again with the returned cursor to keep up.
    */
   xChat(broadcastId: string, cursor?: string): Promise<{ messages: XChatMessage[]; cursor?: string }>
+  /** An X profile's posts, replies, reposts or photos, a page at a time (`cursor` from the last page). */
+  xTimeline(key: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }>
   /** Sends a message in a stream's chat as your account on its platform. `reconnect`: sign in (again) first. */
   sendChat(target: ChatTarget, text: string): Promise<ChatSendResult>
   /** Gets a stream's chat ready to send (connects and looks things up), so messages go out at once. */

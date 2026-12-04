@@ -156,7 +156,7 @@ export function useTheaterEsc(on: boolean): void {
 export function useChannel(key: string | null | undefined): { channel?: Channel; live?: LiveInfo } {
   const app = useUi((s) => s.app)
   if (!key || !app) return {}
-  return { channel: app.channels.find((c) => c.key === key), live: app.live[key] }
+  return { channel: app.channels.find((c) => c.key === key) ?? app.guests?.find((c) => c.key === key), live: app.live[key] }
 }
 
 /** Strips Electron's "Error invoking remote method 'x': Error:" prefix. */

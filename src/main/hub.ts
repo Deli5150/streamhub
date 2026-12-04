@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, shell } from 'electron'
-import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type TogetherChannel, type LiveInfo, type MediaCategory, type MediaItem, type PhoneSignIn, type Platform, type ChannelPlaylist, type MediaPage } from '@shared/types'
+import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type TogetherChannel, type LiveInfo, type MediaCategory, type MediaItem, type PhoneSignIn, type Platform, type ChannelPlaylist, type MediaPage, type XPost, type XTab } from '@shared/types'
 import { channelPageUrl } from '@shared/urls'
 import { setTrayLiveCount } from './menubar'
 import { getSettings, SHORTCUT_DEFAULTS } from './settings'
@@ -16,7 +16,7 @@ import { rumble } from './providers/rumble'
 import { twitch } from './providers/twitch'
 import type { Provider } from './providers/types'
 import { youtube } from './providers/youtube'
-import { x } from './providers/x'
+import { x, xTimeline } from './providers/x'
 
 const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
@@ -47,6 +47,16 @@ const aboutCache = new Map<string, { at: number; result: Promise<ChannelAbout> }
 const TOGETHER_CACHE_MS = 2 * 60_000
 const togetherCache = new Map<string, { at: number; result: Promise<TogetherChannel[]> }>()
 
+/**
+ * Channels you don't follow, opened to watch (a streamer @mentioned in a title, see
+ * StreamTogether.tsx), with their live status. Kept until StreamHub quits, or until you follow them.
+ */
+const guests = new Map<string, Channel>()
+const guestLive: Record<string, LiveInfo> = {}
+
+/** A followed channel, or one opened as a guest. */
+const findChannel = (key: string): Channel | undefined => channels().find((c) => c.key === key) ?? guests.get(key)
+
 function channels(): Channel[] {
   const byKey = new Map<string, Channel>()
   for (const p of PLATFORMS) for (const c of store.get('follows')[p] ?? []) byKey.set(c.key, c)
@@ -56,7 +66,8 @@ function channels(): Channel[] {
 export function state(): AppState {
   return {
     channels: channels(),
-    live,
+    guests: [...guests.values()],
+    live: { ...guestLive, ...live },
     muted: store.get('muted'),
     syncing: [...syncing],
     settings: getSettings(),
@@ -308,23 +319,23 @@ export const actions = {
 
   /** Saved copy straight away when there is one (see channelPages.ts); `fresh` waits for the site. */
   async getChannelPage(key: string, opts: { fresh?: boolean } = {}): Promise<ChannelPageData> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     if (!ch) throw new Error('Channel not found')
     return cachedChannelPage(ch, loadPage, opts)
   },
 
   async loadMore(key: string, category: MediaCategory, cursor: string): Promise<{ items: MediaItem[]; cursor: string | null }> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     return ch ? providers[ch.platform].loadMore(ch, category, cursor) : { items: [], cursor: null }
   },
 
   async searchChannel(key: string, query: string, cursor?: string): Promise<MediaPage> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     return ch && providers[ch.platform].searchChannel && query.trim() ? providers[ch.platform].searchChannel!(ch, query.trim(), cursor) : { items: [], cursor: null }
   },
 
   async getChannelPlaylists(key: string, cursor?: string): Promise<{ playlists: ChannelPlaylist[]; cursor: string | null }> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     return ch && providers[ch.platform].getChannelPlaylists ? providers[ch.platform].getChannelPlaylists!(ch, cursor) : { playlists: [], cursor: null }
   },
 
@@ -333,9 +344,9 @@ export const actions = {
   },
 
   async getAbout(key: string): Promise<ChannelAbout> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     if (!ch) throw new Error('Channel not found')
-    const l = live[key]
+    const l = live[key] ?? guestLive[key]
     // Keyed by stream too: YouTube and Rumble show the current stream's description.
     const cacheKey = `${key}|${l?.streamId ?? ''}|${l?.pageUrl ?? ''}`
     const hit = aboutCache.get(cacheKey)
@@ -347,11 +358,11 @@ export const actions = {
   },
 
   async getTogether(key: string): Promise<TogetherChannel[]> {
-    const ch = channels().find((c) => c.key === key)
+    const ch = findChannel(key)
     const get = ch && providers[ch.platform].getTogether
     if (!ch || !get) return []
     // Keyed by title too: a new title can @mention someone else. Shared sessions change slowly.
-    const l = live[key]
+    const l = live[key] ?? guestLive[key]
     const cacheKey = `${key}|${l?.title ?? ''}`
     const hit = togetherCache.get(cacheKey)
     if (hit && Date.now() - hit.at < TOGETHER_CACHE_MS) return hit.result
@@ -359,6 +370,51 @@ export const actions = {
     togetherCache.set(cacheKey, { at: Date.now(), result })
     result.catch(() => togetherCache.delete(cacheKey))
     return result
+  },
+
+  /**
+   * Opens a channel you don't follow (from a link to it) to watch: remembered as a guest, with its
+   * live status read now. Returns its key.
+   */
+  async watchGuest(ch: Channel): Promise<string> {
+    if (channels().some((c) => c.key === ch.key)) return ch.key
+    guests.set(ch.key, ch)
+    const p = providers[ch.platform]
+    const read = p.getLiveSignedOut ?? (p.isConnected() ? p.getLive : undefined)
+    const [l] = (await read?.call(p, [ch]).catch(() => [])) ?? []
+    if (l) guestLive[ch.key] = l
+    else delete guestLive[ch.key]
+    emit()
+    return ch.key
+  },
+
+  /** Follows a guest channel on its platform; it joins your follows straight away. */
+  async follow(key: string): Promise<{ ok: boolean; error?: string }> {
+    const ch = guests.get(key)
+    if (!ch) return { ok: channels().some((c) => c.key === key) }
+    const p = providers[ch.platform]
+    if (!p.follow) return { ok: false, error: `Following isn't available for ${ch.platform}` }
+    if (!p.isConnected()) return { ok: false, error: 'Sign in to follow' }
+    try {
+      await p.follow(ch)
+    } catch (e) {
+      console.error(`[${ch.platform}] follow ${ch.id}:`, (e as Error).message)
+      return { ok: false, error: e instanceof AuthError ? 'Sign in again to follow' : "Couldn't follow — try again" }
+    }
+    const follows = store.get('follows')[ch.platform] ?? []
+    store.set('follows', { ...store.get('follows'), [ch.platform]: [...follows.filter((c) => c.key !== key), ch] })
+    if (guestLive[key]) live = { ...live, [key]: guestLive[key] }
+    guests.delete(key)
+    delete guestLive[key]
+    emit()
+    return { ok: true }
+  },
+
+  /** An X profile's posts, replies, reposts or photos (ChannelPage's X tabs). */
+  async xTimeline(key: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }> {
+    const ch = findChannel(key)
+    if (!ch || ch.platform !== 'x') return { posts: [], cursor: null }
+    return xTimeline(ch.id, tab, cursor)
   },
 
   /** Menu-bar popup pick: open in StreamHub, or on the platform's site when that setting is on. */

@@ -10,7 +10,7 @@ import { AuthError, partition, sessionFor } from './net'
  * Separate windows per purpose, so a slow follows scroll never delays a live-status check, and
  * background preloads of channel pages (bg-*) never delay a page you just opened.
  */
-export type Slot = 'live' | 'follows' | 'videos' | 'clips' | 'bg-videos' | 'bg-clips' | 'keepalive'
+export type Slot = 'live' | 'follows' | 'videos' | 'clips' | 'bg-videos' | 'bg-clips' | 'keepalive' | 'action'
 
 const windows = new Map<string, BrowserWindow>()
 const queues = new Map<string, Promise<unknown>>()

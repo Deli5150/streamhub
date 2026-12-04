@@ -2,6 +2,14 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.8]
+
+### New
+
+- **Reload a stream**: a ↻ button on the stream page starts the player fresh, for when a stream stops or freezes.
+- **Mentioned streamers open in StreamHub**: the Mentioned and Streaming together channels under a Twitch stream open in the app instead of the browser, even ones you don't follow. Those get a **Follow** button, which follows them on Twitch and adds them to your sidebar.
+- **X channel pages**: Posts, Replies, Reposts, Videos and Photos tabs, plus Past streams (broadcast replays) when the account has any. Posts show their photos, videos, quotes and counts; photos open full size, videos play in place. On phones, X channel pages get Past streams and Videos.
+
 ## [2.0.1-beta.7]
 
 ### Changed

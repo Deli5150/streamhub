@@ -11,6 +11,7 @@ import {
   PictureInPicture2Icon,
   RadioIcon,
   RectangleHorizontalIcon,
+  RotateCwIcon,
   UsersIcon,
   XIcon
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import { StreamTogether } from './StreamTogether'
 import { ChannelPage } from './ChannelPage'
 import { savedLive } from '../lib/watchLater'
 import { SaveForLaterButton } from './SaveForLater'
+import { FollowButton } from './FollowButton'
 import { Button, EmptyState } from './ui'
 import { WebView, type PageHandle } from './WebView'
 import { CHAT_INPUT_HIDDEN_CSS, ChatBox } from './ChatBox'
@@ -97,6 +99,8 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
       .catch(() => false)
       .finally(() => setPipMoving(false))
   }
+  // Reload: a fresh player for a stream that stopped or froze (the platform's player rarely recovers on its own).
+  const [reloads, setReloads] = useState(0)
   const [aboutOpen, setAboutOpen] = useState(false)
   useEffect(() => setAboutOpen(false), [videoChannel.key])
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -151,9 +155,9 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
               ) : cast ? (
                 <CastingView cast={cast} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : player ? (
-                <WebView key={player} platform={videoChannel.platform} src={player} className={mini ? 'aspect-video w-full' : 'size-full'} />
+                <WebView key={`${player}#${reloads}`} platform={videoChannel.platform} src={player} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : hls ? (
-                <HlsVideo key={hls} src={hls} className={mini ? 'aspect-video w-full' : 'size-full'} />
+                <HlsVideo key={`${hls}#${reloads}`} src={hls} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : (
                 <div className="grid size-full place-items-center text-tertiary">Stream player unavailable</div>
               )}
@@ -172,6 +176,7 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
             }}
             theater={theater}
             toggleTheater={() => setTheater(!theater)}
+            onReload={() => setReloads((n) => n + 1)}
             sourceSwitcher={
               members.length >= 2 ? <MemberSwitcher members={members} activeKey={videoChannel.key} onPick={pickStream} label="Stream" /> : undefined
             }
@@ -278,6 +283,7 @@ function ChannelInfo({
   toggleChat,
   theater,
   toggleTheater,
+  onReload,
   sourceSwitcher
 }: {
   channel: Channel
@@ -286,6 +292,7 @@ function ChannelInfo({
   toggleChat(): void
   theater: boolean
   toggleTheater(): void
+  onReload(): void
   /** Combined channels: picks which platform's stream plays. */
   sourceSwitcher?: React.ReactNode
 }): React.JSX.Element {
@@ -320,6 +327,7 @@ function ChannelInfo({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {sourceSwitcher}
+        <FollowButton channel={channel} />
         <Button onClick={() => addToMulti(channel.key)} title="Add to multi-view">
           <LayoutGridIcon className="size-3.5" strokeWidth={2.25} />
           Multi-view
@@ -331,6 +339,9 @@ function ChannelInfo({
         </Button>
         <Button variant="plain" onClick={() => window.api.toggleMute(channel.key)} title={muted ? 'Unmute go-live alerts' : 'Mute go-live alerts'}>
           {muted ? <BellOffIcon className="size-3.5" /> : <BellIcon className="size-3.5" />}
+        </Button>
+        <Button variant="plain" onClick={onReload} title="Reload the stream (when it stops or freezes)">
+          <RotateCwIcon className="size-3.5" />
         </Button>
         <Button variant="plain" onClick={toggleChat} title={chatOpen ? 'Hide chat' : 'Show chat'}>
           {chatOpen ? <MessageSquareOffIcon className="size-3.5" /> : <MessageSquareIcon className="size-3.5" />}
