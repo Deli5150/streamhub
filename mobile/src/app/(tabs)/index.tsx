@@ -33,8 +33,9 @@ function LiveList(): React.JSX.Element {
   const insets = useSafeAreaInsets()
   const dockSpace = useDockSpace()
   const { width } = useWindowDimensions()
-  // Landscape phones and tablets get a grid.
-  const columns = width >= 1000 ? 3 : width >= 640 ? 2 : 1
+  // A grid of cards: two across on phones, more on landscape phones and tablets.
+  const columns = width >= 1000 ? 4 : width >= 640 ? 3 : 2
+  const gap = columns > 2 ? 16 : 12
 
   const live = useMemo(
     () => app.channels.filter((ch) => app.live[ch.key]).sort((a, b) => (app.live[b.key].viewers ?? 0) - (app.live[a.key].viewers ?? 0)),
@@ -112,13 +113,12 @@ function LiveList(): React.JSX.Element {
       initialNumToRender={8}
       windowSize={9}
       removeClippedSubviews
-      columnWrapperStyle={columns > 1 ? { gap: 16, paddingHorizontal: 16 } : undefined}
+      columnWrapperStyle={{ gap, paddingHorizontal: 16 }}
       ListHeaderComponent={header}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.fg3} />}
       renderItem={({ item: r }) => (
-        <View style={columns > 1 ? { flex: 1 / columns, marginBottom: 20 } : { paddingHorizontal: 16, marginBottom: 14 }}>
+        <View style={{ width: (width - 32 - gap * (columns - 1)) / columns, marginBottom: 18 }}>
           <LiveCard
-            compact={columns === 1}
             channel={rowChannel(r)}
             live={r.live}
             platforms={r.kind === 'group' ? r.platforms : undefined}

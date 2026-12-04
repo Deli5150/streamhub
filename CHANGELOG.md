@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.6]
+
+### Changed
+
+- Phones: **Live now** is a grid of cards, two across (three or four on landscape phones and tablets), each with a large preview, instead of a list of rows.
+
 ## [2.0.1-beta.5]
 
 ### Fixed

@@ -104,47 +104,16 @@ export const LiveCard = memo(function LiveCard({
   channel,
   live,
   platforms,
-  compact = false,
   onPress,
   onLongPress
 }: {
   channel: Channel
   live: LiveInfo
   platforms?: Platform[]
-  /** A row with a small preview beside the text (phones), instead of a full-width card. */
-  compact?: boolean
   onPress(): void
   onLongPress?(): void
 }) {
   const c = useColors()
-  if (compact) {
-    return (
-      <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [styles.compact, c.overWallpaper && [styles.panel, { backgroundColor: c.card }], pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${channel.displayName}, live: ${live.title}`}>
-        <Thumbnail uri={live.thumbnail} style={styles.compactThumb}>
-          {live.viewers !== undefined && (
-            <View style={[styles.viewers, styles.compactPill]}>
-              <View style={styles.redDot} />
-              <Text style={styles.viewerText}>{formatViewers(live.viewers)}</Text>
-            </View>
-          )}
-        </Thumbnail>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Avatar channel={channel} size={18} platforms={platforms} />
-            <Text numberOfLines={1} style={[styles.name, { color: c.fg, flex: 1 }]}>
-              {channel.displayName}
-            </Text>
-          </View>
-          <Text numberOfLines={2} style={[styles.sub, { color: c.fg2 }]}>
-            {live.title || 'Live now'}
-          </Text>
-          <Text numberOfLines={1} style={[styles.sub, { color: c.fg3 }]}>
-            {[live.category, uptime(live.startedAt)].filter(Boolean).join(' · ')}
-          </Text>
-        </View>
-      </Pressable>
-    )
-  }
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [styles.card, c.overWallpaper && [styles.panel, { backgroundColor: c.card }], pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`${channel.displayName}, live: ${live.title}`}>
       <Thumbnail uri={live.thumbnail}>
@@ -345,9 +314,6 @@ const styles = StyleSheet.create({
   card: { gap: 10 },
   panel: { borderRadius: 12, padding: 8 },
   rowPanel: { marginHorizontal: 10, marginVertical: 2, borderRadius: 12, paddingHorizontal: 10 },
-  compact: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  compactThumb: { width: '42%', maxWidth: 220, borderRadius: 8 },
-  compactPill: { bottom: 4, left: 4, paddingHorizontal: 5, paddingVertical: 1 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   liveBadge: { position: 'absolute', top: 8, left: 8, backgroundColor: '#eb0400', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   liveText: { color: '#fff', fontWeight: '800', fontSize: 11 },
