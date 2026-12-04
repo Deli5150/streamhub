@@ -2,7 +2,7 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
-## [Unreleased]
+## [2.0.1-beta.4]
 
 ### New
 
