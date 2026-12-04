@@ -20,6 +20,7 @@ import { x } from './providers/x'
 
 const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
+const EMPTY_FOLLOWS_RECHECK_MS = 2 * 60_000
 /** Cached live status younger than this is shown at launch while fresh status loads. */
 const LIVE_CACHE_MAX_AGE_MS = 15 * 60_000
 
@@ -237,7 +238,11 @@ const RETRY_AFTER_MS = [60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, FOLLOWS_REF
 const followsStale = (p: Platform): boolean => {
   const failed = syncFailures[p]
   if (failed && Date.now() - failed.at < RETRY_AFTER_MS[Math.min(failed.count, RETRY_AFTER_MS.length) - 1]) return false
-  return Date.now() - (store.get('followsSyncedAt')[p] ?? 0) > FOLLOWS_REFRESH_MS
+  const age = Date.now() - (store.get('followsSyncedAt')[p] ?? 0)
+  // None followed: checked again soon, in case the last read missed them (a site change, or a read
+  // by the version before an update), rather than showing nothing for half an hour.
+  if (!store.get('follows')[p]?.length) return age > EMPTY_FOLLOWS_RECHECK_MS
+  return age > FOLLOWS_REFRESH_MS
 }
 
 const loadPage: LoadPage = (ch, opts) => providers[ch.platform].getChannelPage(ch, opts)

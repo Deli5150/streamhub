@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.5]
+
+### Fixed
+
+- Rumble (and any platform) showing no followed channels for up to half an hour after an update: a platform with none is now checked again after 2 minutes, not 30. Rumble's older way of reading follows no longer reports "none" when it couldn't read anything.
+
 ## [2.0.1-beta.4]
 
 ### New

@@ -39,7 +39,7 @@ async function fetchFollowing(): Promise<RumbleMenuChannel[]> {
  * Followed channels with live state: the following API (live state, but only the 50 with the latest
  * activity, which the live ones are among) and the Followed Channels page (all of them).
  */
-async function fetchFollowed(): Promise<RumbleMenuChannel[]> {
+async function fetchFollowed(): Promise<RumbleMenuChannel[] | null> {
   const [api, page] = await Promise.allSettled([
     fetchFollowing(),
     getText('rumble', 'https://rumble.com/followed-channels').then(parseRumbleFollowedChannels)
@@ -51,17 +51,21 @@ async function fetchFollowed(): Promise<RumbleMenuChannel[]> {
   for (const c of api.status === 'fulfilled' ? api.value : []) byId.set(c.id!, { ...byId.get(c.id!), ...c })
   if (api.status === 'rejected') console.warn('[rumble] following API:', (api.reason as Error).message)
   if (page.status === 'rejected') console.warn('[rumble] followed channels page:', (page.reason as Error).message)
+  // Neither could be read: null, so the old menu is tried (an empty list would read as "follows nobody").
+  if (api.status === 'rejected' && page.status === 'rejected') return null
   return [...byId.values()]
 }
 
 async function fetchMenu(): Promise<RumbleMenuChannel[]> {
   const followed = await fetchFollowed()
-  if (followed.length) return followed
+  if (followed) return followed
+  // The menu as pages rendered it before late 2026. Its styles name main-menu-item-channel on every
+  // page now, so only a menu with channels in it counts; otherwise it's an error, not "follows nobody".
   let lastErr: unknown
   for (const url of MENU_PAGES) {
     try {
-      const html = await getText('rumble', url)
-      if (html.includes('main-menu-item-channel')) return parseRumbleMenu(html)
+      const menu = parseRumbleMenu(await getText('rumble', url))
+      if (menu.length) return menu
     } catch (e) {
       lastErr = e
     }
