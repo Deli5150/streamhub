@@ -234,14 +234,21 @@ async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId
   if (!op) throw new Error(`x: ${name} isn't available`)
   const variables = { userId, count: 20, includePromotedContent: false, withVoice: true, ...(cursor ? { cursor } : {}) }
   const on = (keys: string[]): string => encodeURIComponent(JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
+  let res: { data?: { user?: { result?: { timeline?: unknown } } }; errors?: Array<{ message?: string }> }
   try {
-    return await xApi(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
+    res = await xApi(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
   } catch (e) {
+    const message = (e as Error).message
+    if (/HTTP 429/.test(message)) throw new Error('X is limiting how often StreamHub can read profiles. Try again in a few minutes.')
     // An old query id (x.com updated while StreamHub ran): read the new ones and try once more.
-    if (retried || e instanceof AuthError) throw e
+    if (retried || e instanceof AuthError || !/HTTP (400|404)/.test(message)) throw e
     operations = null
     return timeline(name, userId, cursor, true)
   }
+  // An answer without the timeline (X refused, or the account is protected or suspended) is an error,
+  // never a profile with nothing on it.
+  if (!res.data?.user?.result?.timeline) throw new Error(res.errors?.[0]?.message || "X didn't return this profile")
+  return res
 }
 
 const ago = (iso?: string): string | undefined => {

@@ -2,6 +2,17 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.9]
+
+### New
+
+- Phones: X channel pages have Posts, Replies, Reposts, Videos and Photos tabs, like the desktop. Photos open full screen and swipe sideways; videos play in the player at the top.
+
+### Fixed
+
+- X channel pages showing 0 videos (or nothing): StreamHub was refreshing every followed X account's page in the background, which went past how often X lets profiles be read. X pages now load when opened, and when X says to wait, StreamHub says so instead of showing an empty page.
+- X: the Past streams tab is hidden on phones too when an account has no past broadcasts.
+
 ## [2.0.1-beta.8]
 
 ### New

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { Stack, router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { PLATFORM_LABEL, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform } from '@shared/types'
+import { PLATFORM_LABEL, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type XMedia, type XPost, type XTab } from '@shared/types'
 import { channelPageUrl } from '@shared/urls'
 import { useChannelBrowse } from '../../../src/renderer/src/lib/channelBrowse'
 import { groupOf } from '../../../src/renderer/src/lib/combined'
@@ -22,6 +22,7 @@ import { Player, type PlayerHandle } from './Player'
 import { FloatingButton, HomeButton, VideoNav } from './HomeButton'
 import { CastButton } from './CastButton'
 import { ShortsViewer } from './ShortsViewer'
+import { PhotoViewer, XPhotoCell, XPostCard, photoTiles, postKey, useXTimeline, type XPhotoTile } from './XPosts'
 import { PLATFORM_COLOR, displayFont, errorMessage, useColors } from './theme'
 
 // A channel's page (the desktop's ChannelPage): banner, past streams / uploads / clips in tabs, and
@@ -30,6 +31,9 @@ import { PLATFORM_COLOR, displayFont, errorMessage, useColors } from './theme'
 // above it while it plays, and the back and home buttons stay in the top-left corner throughout.
 
 const REFRESH_MS = 5 * 60_000
+const isXTab = (t: MediaCategory | XTab): t is XTab => X_TABS.includes(t as XTab)
+/** An MP4 (X's videos) plays in the native player, not a web page. */
+const isMp4 = (url?: string): boolean => Boolean(url && /\.mp4(\?|$)/.test(url))
 const PLATFORM_TABS: Record<Platform, Pick<ChannelPageData, 'hasVideos' | 'clipsLabel'>> = {
   twitch: { hasVideos: false, clipsLabel: 'Clips' },
   youtube: { hasVideos: true, clipsLabel: 'Shorts' },
@@ -47,11 +51,11 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   const { width, height } = useLayoutWindow()
   // Android picture-in-picture: only the player shows, filling the small window.
   const inPip = usePipActive()
-  const list = useRef<FlashListRef<MediaItem | ChannelPlaylist>>(null)
+  const list = useRef<FlashListRef<MediaItem | ChannelPlaylist | XPost | XPhotoTile>>(null)
   const app = useApp((s) => s.app)!
   const [page, setPage] = useState<ChannelPageData | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<MediaCategory>('streams')
+  const [tab, setTab] = useState<MediaCategory | XTab>(channel.platform === 'x' ? 'posts' : 'streams')
   // Set once you pick a tab, so the page never switches tabs on you after that.
   const pickedTab = useRef(false)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
@@ -66,6 +70,11 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   const browse = useChannelBrowse(channel, actions, errorMessage)
   const [query, setQuery] = useState('')
   const browsing = tab === 'videos' && browse.view !== null
+  // X: its Posts, Replies, Reposts and Photos tabs.
+  const xTab = isXTab(tab) ? tab : null
+  const mediaTab: MediaCategory = isXTab(tab) ? 'streams' : tab
+  const xt = useXTimeline(channel.key, xTab)
+  const [photoView, setPhotoView] = useState<{ photos: XMedia[]; index: number } | null>(null)
   const player = useRef<PlayerHandle>(null)
   useAutoPip(Boolean(playing))
   // Turned sideways while a video plays, the video fills the screen (16:9 at the full width would be
@@ -125,16 +134,19 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
 
   // A channel with no past streams opens on its videos, or else its clips (Twitch, Kick) or Shorts.
   useEffect(() => {
-    if (pickedTab.current || !page || page.streams.length > 0) return
-    // Once, when the channel's page arrives (the first tab depends on what it has).
+    if (pickedTab.current || !page) return
+    // X opens on its posts, or its past broadcasts when it has any.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (channel.platform === 'x') return void (page.streams.length > 0 && setTab('streams'))
+    if (page.streams.length > 0) return
+    // Once, when the channel's page arrives (the first tab depends on what it has).
     if (page.hasVideos && page.videos.length > 0) setTab('videos')
     else if (page.clipsLabel && page.clips.length > 0) setTab('clips')
   }, [page])
 
   // Guards against asking twice while a batch is on its way (state updates land a frame later).
   const loadingRef = useRef(false)
-  const loadMore = async (cat: MediaCategory = tab): Promise<void> => {
+  const loadMore = async (cat: MediaCategory = mediaTab): Promise<void> => {
     const cursor = page?.cursors[cat]
     if (!cursor || loadingRef.current) return
     loadingRef.current = true
@@ -175,18 +187,33 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   const group = groupOf(app.settings.combined, channel.key)
   const members = group ? group.memberKeys.map((k) => app.channels.find((ch) => ch.key === k)).filter((ch): ch is Channel => Boolean(ch)) : []
   const { hasVideos, clipsLabel } = page ?? PLATFORM_TABS[channel.platform]
-  const tabs: { id: MediaCategory; label: string }[] = [
-    { id: 'streams', label: 'Past streams' },
-    ...(hasVideos ? [{ id: 'videos' as const, label: 'Videos' }] : []),
-    ...(clipsLabel ? [{ id: 'clips' as const, label: clipsLabel }] : [])
-  ]
-  const items: (MediaItem | ChannelPlaylist)[] = browsing
-    ? browse.view?.kind === 'playlists'
-      ? browse.playlists.items
-      : browse.videos.items
-    : tab === 'clips'
-      ? clips
-      : (page?.[tab] ?? [])
+  const tabs: { id: MediaCategory | XTab; label: string }[] =
+    channel.platform === 'x'
+      ? [
+          // Past broadcasts only when the account has any.
+          ...(page?.streams.length ? [{ id: 'streams' as const, label: 'Past streams' }] : []),
+          { id: 'posts', label: 'Posts' },
+          { id: 'replies', label: 'Replies' },
+          { id: 'reposts', label: 'Reposts' },
+          { id: 'videos', label: 'Videos' },
+          { id: 'photos', label: 'Photos' }
+        ]
+      : [
+          { id: 'streams', label: 'Past streams' },
+          ...(hasVideos ? [{ id: 'videos' as const, label: 'Videos' }] : []),
+          ...(clipsLabel ? [{ id: 'clips' as const, label: clipsLabel }] : [])
+        ]
+  const items: (MediaItem | ChannelPlaylist | XPost | XPhotoTile)[] = xTab
+    ? xTab === 'photos'
+      ? photoTiles(xt.posts ?? [])
+      : (xt.posts ?? [])
+    : browsing
+      ? browse.view?.kind === 'playlists'
+        ? browse.playlists.items
+        : browse.videos.items
+      : mediaTab === 'clips'
+        ? clips
+        : (page?.[mediaTab] ?? [])
   const listing = browse.view?.kind === 'playlists' ? browse.playlists : browse.videos
   const portrait = !browsing && tab === 'clips' && clipsLabel === 'Shorts'
   const saving = useVodProgress((s) => s.save)
@@ -232,7 +259,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
         key={playing.id}
         platform={channel.platform}
         url={playing.playUrl ?? playing.hlsUrl ?? ''}
-        hls={!playing.playUrl && Boolean(playing.hlsUrl)}
+        hls={(!playing.playUrl && Boolean(playing.hlsUrl)) || isMp4(playing.playUrl)}
         resumeAt={resumePosition(progressKey(channel.platform, playing.id))}
         onProgress={(t, d) => saving(progressKey(channel.platform, playing.id), t, d)}
         castInfo={{ title: playing.title, subtitle: channel.displayName, thumbnail: playing.thumbnail }}
@@ -314,7 +341,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           {tabs.map((t) => (
             <Chip
               key={t.id}
-              label={`${t.label}${page ? ` ${(t.id === 'clips' ? page.clips : page[t.id]).length}${page.cursors[t.id] ? '+' : ''}` : ''}`}
+              label={`${t.label}${page && !isXTab(t.id) ? ` ${(t.id === 'clips' ? page.clips : page[t.id]).length}${page.cursors[t.id] ? '+' : ''}` : ''}`}
               active={tab === t.id}
               onPress={() => {
                 pickedTab.current = true
@@ -385,7 +412,11 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
     </View>
   )
 
-  const cols = portrait ? columns + 1 : columns
+  const cols = xTab === 'photos' ? columns + 1 : xTab ? 1 : portrait ? columns + 1 : columns
+  // An X post's video plays in the player at the top, like the channel's other videos.
+  const playPostVideo = (post: XPost, m: XMedia): void =>
+    setPlaying({ id: post.id, kind: 'video', title: post.text || 'Video', thumbnail: m.url, playUrl: m.videoUrl, publishedAt: post.createdAt })
+  const xPhotos = xTab === 'photos' ? (items as XPhotoTile[]).map((t) => t.media) : []
   return (
     <View style={{ flex: 1, backgroundColor: inPip ? '#000' : c.bg }}>
       {/* iPhone's swipe-back would leave the channel too; while a video plays, back closes it instead. */}
@@ -399,9 +430,19 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           numColumns={cols}
           ListHeaderComponent={header}
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-          keyExtractor={(m) => ('kind' in m ? `${m.kind}:${m.id}` : `playlist:${m.id}`)}
-          renderItem={({ item }) =>
-            'kind' in item ? (
+          keyExtractor={(m) => ('photoKey' in m ? m.photoKey : 'author' in m ? `post:${postKey(m)}` : 'kind' in m ? `${m.kind}:${m.id}` : `playlist:${m.id}`)}
+          renderItem={({ item, index }) =>
+            'photoKey' in item ? (
+              <XPhotoCell tile={item} onPress={(i) => setPhotoView({ photos: xPhotos, index: i })} />
+            ) : 'author' in item ? (
+              <XPostCard
+                post={item}
+                joinsNext={Boolean(item.thread && (items[index + 1] as XPost | undefined)?.thread === item.thread)}
+                joinsPrev={Boolean(item.thread && (items[index - 1] as XPost | undefined)?.thread === item.thread)}
+                onPhoto={(photos, i) => setPhotoView({ photos, index: i })}
+                onVideo={playPostVideo}
+              />
+            ) : 'kind' in item ? (
               <MediaCard item={item} platform={channel.platform} portrait={portrait} onPlay={play} onMenu={videoMenu} />
             ) : (
               <PlaylistCard playlist={item} onOpen={browse.openPlaylist} />
@@ -409,10 +450,16 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           }
           // Next batch is asked for well before the end, so it's usually there when you arrive.
           onEndReachedThreshold={1.5}
-          onEndReached={() => (browsing ? browse.more() : void loadMore())}
-          ListFooterComponent={(browsing ? listing.loading && listing.items.length > 0 : loadingMore) ? <ActivityIndicator style={{ margin: 16 }} color={c.fg3} /> : null}
+          onEndReached={() => (xTab ? xt.more() : browsing ? browse.more() : void loadMore())}
+          ListFooterComponent={(xTab ? xt.loadingMore : browsing ? listing.loading && listing.items.length > 0 : loadingMore) ? <ActivityIndicator style={{ margin: 16 }} color={c.fg3} /> : null}
           ListEmptyComponent={
-            browsing && browse.view ? (
+            xTab ? (
+              !xt.posts && !xt.error ? (
+                <ActivityIndicator style={{ margin: 32 }} color={c.fg3} />
+              ) : (
+                <Text style={{ color: c.fg3, textAlign: 'center', margin: 32 }}>{xt.error ?? `No ${xTab} on this account.`}</Text>
+              )
+            ) : browsing && browse.view ? (
               listing.loading ? (
                 <ActivityIndicator style={{ margin: 32 }} color={c.fg3} />
               ) : (
@@ -453,6 +500,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           </>
         )}
       </View>
+      {photoView ? <PhotoViewer photos={photoView.photos} index={photoView.index} onClose={() => setPhotoView(null)} /> : null}
       {short ? (
         <ShortsViewer
           channel={channel}

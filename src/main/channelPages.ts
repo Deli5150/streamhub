@@ -92,7 +92,9 @@ let preloading = false
 export function startPreloading(channels: () => Channel[], connected: (p: Platform) => boolean, loadPage: LoadPage): void {
   if (preloading) return
   preloading = true
-  for (const p of PLATFORMS) {
+  // X isn't preloaded: it allows only a few profile-timeline reads every 15 minutes, which a sweep
+  // through every followed account used up (pages then failed to load when opened).
+  for (const p of PLATFORMS.filter((p) => p !== 'x')) {
     const loop = async (): Promise<void> => {
       for (;;) {
         const next = connected(p) ? nextToPreload(channels().filter((c) => c.platform === p)) : undefined

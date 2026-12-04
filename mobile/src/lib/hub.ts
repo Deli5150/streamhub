@@ -1,9 +1,9 @@
 import * as Notifications from 'expo-notifications'
 import { create } from 'zustand'
-import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type SavedItem, type TogetherChannel, type ChannelPlaylist, type MediaPage } from '@shared/types'
+import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type SavedItem, type TogetherChannel, type ChannelPlaylist, type MediaPage, type XPost, type XTab } from '@shared/types'
 import { kick } from '../../../src/main/providers/kick'
 import { rumble } from '../../../src/main/providers/rumble'
-import { x } from '../../../src/main/providers/x'
+import { x, xTimeline } from '../../../src/main/providers/x'
 import { twitch } from '../../../src/main/providers/twitch'
 import type { Provider } from '../../../src/main/providers/types'
 import { getSaved, savedOps, syncSaved } from '../../../src/main/watchLater'
@@ -338,6 +338,13 @@ export const actions = {
 
   getPlaylistPage(id: string, cursor?: string): Promise<MediaPage> {
     return providers.youtube.getPlaylistPage?.(id, cursor) ?? Promise.resolve({ items: [], cursor: null })
+  },
+
+  /** An X profile's posts, replies, reposts or photos (the channel page's X tabs). */
+  async xTimeline(key: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }> {
+    const ch = findChannel(key)
+    if (!ch || ch.platform !== 'x') return { posts: [], cursor: null }
+    return xTimeline(ch.id, tab, cursor)
   },
 
   async getAbout(key: string): Promise<ChannelAbout> {
