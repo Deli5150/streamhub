@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { SearchIcon } from 'lucide-react'
 
@@ -361,4 +361,32 @@ export function QuickPopover({ icon, label, children }: { icon: ReactNode; label
         )}
     </>
   )
+}
+
+/**
+ * A row that scrolls sideways (platform tabs): a mouse's scroll wheel scrolls it left and right while
+ * the pointer is over it. Only when there's more to see that way; otherwise the wheel scrolls the
+ * page as usual. Trackpads' sideways swipes already work, and are left alone.
+ */
+export function useWheelScrollX<T extends HTMLElement>(): (el: T | null) => void {
+  const detach = useRef<(() => void) | null>(null)
+  // A callback ref, so a row that shows up later (or is swapped) gets it too.
+  const attach = useCallback((el: T | null) => {
+    detach.current?.()
+    detach.current = null
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY) || e.ctrlKey) return
+      const max = el.scrollWidth - el.clientWidth
+      if (max <= 0) return
+      const next = Math.max(0, Math.min(max, el.scrollLeft + e.deltaY))
+      if (next === el.scrollLeft) return
+      e.preventDefault()
+      el.scrollLeft = next
+    }
+    // Not passive: it stops the page scrolling while the row takes the wheel.
+    el.addEventListener('wheel', onWheel, { passive: false })
+    detach.current = () => el.removeEventListener('wheel', onWheel)
+  }, [])
+  return attach
 }

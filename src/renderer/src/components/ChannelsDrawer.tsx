@@ -7,7 +7,7 @@ import { useUi } from '../store'
 import { ChannelRow } from './ChannelRow'
 import { useChannelMenu } from './channelMenu'
 import { PLATFORM_META, PLATFORM_ORDER } from './platform'
-import { SearchInput } from './ui'
+import { SearchInput, useWheelScrollX } from './ui'
 
 // Every followed channel, grouped by platform, with a search box: a panel that slides out from the
 // right edge of Home (the handle there) and closes with Esc, a click outside or picking a channel.
@@ -84,6 +84,8 @@ function FollowedChannelsPanel({ onOpenMenu, onPicked }: { onOpenMenu: ReturnTyp
   const [filter, setFilter] = useState<'all' | Platform>('all')
   const [query, setQuery] = useState('')
   const channels = app?.channels ?? []
+  // The platform pills: the mouse wheel scrolls them sideways.
+  const wheelRow = useWheelScrollX<HTMLDivElement>()
 
   const grouped = useMemo(() => {
     const byPlatform = Object.fromEntries(PLATFORM_ORDER.map((p) => [p, channels.filter((c) => c.platform === p)])) as Record<Platform, typeof channels>
@@ -115,7 +117,7 @@ function FollowedChannelsPanel({ onOpenMenu, onPicked }: { onOpenMenu: ReturnTyp
   return (
     <div className="flex flex-col gap-4 py-2">
       <div className="sticky top-0 z-10 flex flex-col gap-1.5 bg-popover pt-1 pb-2">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+        <div ref={wheelRow} className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
           <button className={pill(filter === 'all', '')} onClick={() => setFilter('all')} title={`All platforms (${channels.length})`}>
             <LayersIcon className="size-4 shrink-0 text-primary" strokeWidth={2.5} />
             <span className="text-small text-secondary tabular-nums">{channels.length}</span>

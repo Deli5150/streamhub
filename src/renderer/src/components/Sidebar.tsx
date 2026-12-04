@@ -7,7 +7,7 @@ import { ChannelAvatar } from './ChannelAvatar'
 import { ChannelRow } from './ChannelRow'
 import { useChannelMenu } from './channelMenu'
 import { CombinedPlatformDots, PLATFORM_META, PLATFORM_ORDER, PlatformOverlayBadge } from './platform'
-import { Button, EmptyState, SearchInput } from './ui'
+import { Button, EmptyState, SearchInput, useWheelScrollX } from './ui'
 
 /**
  * Live-only sidebar (every channel is in the Channels panel, ChannelsDrawer.tsx), with a platform filter grid and
@@ -16,6 +16,8 @@ import { Button, EmptyState, SearchInput } from './ui'
 export function Sidebar(): React.JSX.Element {
   const { app, collapsed, filter, search, view, set, go } = useUi()
   const menu = useChannelMenu()
+  // The platform buttons: the mouse wheel scrolls them sideways when they don't all fit.
+  const wheelRow = useWheelScrollX<HTMLDivElement>()
 
   const { live, followed, liveCount } = useMemo(() => {
     const channels = app?.channels ?? []
@@ -94,8 +96,9 @@ export function Sidebar(): React.JSX.Element {
             </button>
           </div>
           {followed.size > 0 && (
-            // One button per signed-in platform, sharing the row equally however many there are.
-            <div className="flex gap-1.5">
+            // One button per signed-in platform, sharing the row equally; when there are more than fit
+            // (a narrow sidebar), the row scrolls, the mouse wheel moving it sideways.
+            <div ref={wheelRow} className="no-scrollbar flex gap-1.5 overflow-x-auto">
               {PLATFORM_ORDER.filter((p) => followed.has(p)).map((p) => {
                 const meta = PLATFORM_META[p]
                 const active = filter === p
@@ -105,7 +108,7 @@ export function Sidebar(): React.JSX.Element {
                     onClick={() => set({ filter: active ? 'all' : p })}
                     title={meta.label}
                     aria-pressed={active}
-                    className={`flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md text-small-strong transition-colors ${
+                    className={`flex h-7 min-w-12 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-md text-small-strong transition-colors ${
                       active ? `${meta.activeBg} text-white` : 'bg-control-subtle text-primary hover:bg-control'
                     }`}
                   >

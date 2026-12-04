@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [Unreleased]
+
+### New
+
+- The platform buttons at the top of the sidebar and the Channels panel scroll sideways with the mouse wheel while the pointer is over them. The sidebar's buttons now keep a usable width and scroll when they don't all fit (with X there are five).
+
 ## [2.0.1-beta.3]
 
 ### Fixed
