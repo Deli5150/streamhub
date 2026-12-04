@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.3]
+
+### Fixed
+
+- Rumble: the channels you follow stopped showing. Rumble's pages no longer list them, so StreamHub reads them from Rumble's Followed Channels page and its following feed, which also says who's live. If Rumble signed you out when it moved its sign-in to auth.rumble.com, StreamHub now says so and offers **Sign in again**, instead of showing an empty list.
+
 ## [2.0.1-beta.2]
 
 ### New

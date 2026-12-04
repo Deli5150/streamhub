@@ -1,19 +1,62 @@
 import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaItem } from '@shared/types'
 import { rumbleEmbedId } from '@shared/urls'
-import { getText, mapLimit, sessionFor } from '../net'
+import { AuthError, getJson, getText, mapLimit, sessionFor } from '../net'
 import { store } from '../store'
-import { parseRumbleDescription, parseRumbleGrid, parseRumbleMenu, parseRumbleVideoPage, type RumbleMenuChannel } from './parsers'
+import { parseRumbleDescription, parseRumbleFollowedChannels, parseRumbleFollowing, parseRumbleGrid, parseRumbleMenu, parseRumbleVideoPage, type RumbleFollowingItem, type RumbleMenuChannel } from './parsers'
 import { loginWindow, type Provider } from './types'
 
-// Rumble has no public API. Every rumble.com page renders a navigation menu that, when signed in,
-// lists followed channels with live state — that's the source for follows and live status.
+// Rumble has no public API. Its navigation menu lists followed channels with live state, signed in:
+// since late 2026 the menu is drawn in the browser from Rumble's following API (read here first);
+// before, every page rendered it (still read as a fallback).
 
 /** Items per page of a Rumble channel's /livestreams and /videos grids. */
 const GRID_PAGE_SIZE = 25
 
 const MENU_PAGES = ['https://rumble.com/subscriptions', 'https://rumble.com/browse', 'https://rumble.com/']
 
+/** Most the following API returns at once (it turns larger limits down). */
+const FOLLOWING_PAGE = 50
+
+async function fetchFollowing(): Promise<RumbleMenuChannel[]> {
+  const out: RumbleMenuChannel[] = []
+  const seen = new Set<string>()
+  for (let offset = 0, guard = 0; guard < 40; guard++) {
+    const res = await getJson<{ data?: { items?: RumbleFollowingItem[]; has_more?: boolean } }>(
+      'rumble',
+      `https://rumble.com/-api/user/following-latest?limit=${FOLLOWING_PAGE}&offset=${offset}`
+    )
+    const items = parseRumbleFollowing(res).filter((c) => c.id && !seen.has(c.id))
+    for (const c of items) seen.add(c.id!)
+    out.push(...items)
+    // Stop when it's said all, or a page brings nothing new (it doesn't take an offset today).
+    if (!res.data?.has_more || items.length === 0) break
+    offset += res.data?.items?.length ?? 0
+  }
+  return out
+}
+
+/**
+ * Followed channels with live state: the following API (live state, but only the 50 with the latest
+ * activity, which the live ones are among) and the Followed Channels page (all of them).
+ */
+async function fetchFollowed(): Promise<RumbleMenuChannel[]> {
+  const [api, page] = await Promise.allSettled([
+    fetchFollowing(),
+    getText('rumble', 'https://rumble.com/followed-channels').then(parseRumbleFollowedChannels)
+  ])
+  // Signed out: say so (the menu would just come back empty).
+  for (const r of [api, page]) if (r.status === 'rejected' && r.reason instanceof AuthError) throw r.reason
+  const byId = new Map<string, RumbleMenuChannel>()
+  for (const c of page.status === 'fulfilled' ? page.value : []) byId.set(c.id!, c)
+  for (const c of api.status === 'fulfilled' ? api.value : []) byId.set(c.id!, { ...byId.get(c.id!), ...c })
+  if (api.status === 'rejected') console.warn('[rumble] following API:', (api.reason as Error).message)
+  if (page.status === 'rejected') console.warn('[rumble] followed channels page:', (page.reason as Error).message)
+  return [...byId.values()]
+}
+
 async function fetchMenu(): Promise<RumbleMenuChannel[]> {
+  const followed = await fetchFollowed()
+  if (followed.length) return followed
   let lastErr: unknown
   for (const url of MENU_PAGES) {
     try {
@@ -36,9 +79,18 @@ async function videoInfo(path: string): Promise<ReturnType<typeof parseRumbleVid
   return info
 }
 
+/**
+ * Signed in: Rumble's following API answers (it says 401 signed out). Rumble's sign-in moved to
+ * auth.rumble.com in late 2026, and its cookies may not be the ones the old one set, so the session
+ * cookie check is only the quick first answer.
+ */
 async function hasSessionCookie(): Promise<boolean> {
   const cookies = await sessionFor('rumble').cookies.get({ domain: 'rumble.com' })
-  return cookies.some((c) => c.name === 'u_s' || c.name === 'a_s' || /sess/i.test(c.name))
+  if (cookies.some((c) => c.name === 'u_s' || c.name === 'a_s' || /sess/i.test(c.name))) return true
+  return getJson('rumble', `https://rumble.com/-api/user/following-latest?limit=1`).then(
+    () => true,
+    () => false
+  )
 }
 
 // A follows sync is immediately followed by a live poll; share one read between them.

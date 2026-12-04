@@ -100,7 +100,7 @@ Each platform has its own persistent browser session (`persist:<platform>`). The
 | Twitch | twitch.tv/login | Your *Following → Channels* page, read in a hidden window | Your *Following → Live* page (every 2 min) |
 | YouTube | Google sign-in in your web browser | YouTube Data API (`subscriptions`) | Each channel's `/live` link, checked with the Data API (every 2 min) |
 | Kick | kick.com | `kick.com/api/v2/channels/followed` with your session | Same response (every 1 min) |
-| Rumble | rumble.com | The "Following" section of Rumble's navigation menu | Same menu (every 2 min) |
+| Rumble | rumble.com | Your *Followed Channels* page, and Rumble's following feed (`/-api/user/following-latest`) | The same feed (every 2 min) |
 | X | x.com | Everyone you follow (`1.1/friends/list`, with your session) | The live rings at the top of X's home timeline (`fleets/v1/fleetline`, every 1 min) |
 
 The page readers live in `src/main/providers/pageScripts.ts` and `parsers.ts`. They key off links, images and text rather than CSS class names, but any site redesign can still break them. When a read fails, the Accounts page shows the error and a **Reconnect** button.

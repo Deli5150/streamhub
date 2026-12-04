@@ -139,6 +139,60 @@ export function parseRumbleMenu(html: string): RumbleMenuChannel[] {
   return out
 }
 
+/** One followed channel or user in Rumble's following API (/-api/user/following-latest). */
+export interface RumbleFollowingItem {
+  slug?: string
+  type?: string
+  title?: string
+  name?: string
+  thumb?: string | null
+  /** The live stream's page, while live (e.g. "/v7abc-title.html"); null otherwise. */
+  live_video_uri?: string | null
+  watching_now_count?: number | null
+}
+
+/**
+ * Rumble's following API (late 2026 on): its menu is drawn in the browser from this, and the pages
+ * themselves no longer list followed channels. Ids match the menu's ("c/name", "user/name").
+ */
+export function parseRumbleFollowing(res: { data?: { items?: RumbleFollowingItem[] } }): RumbleMenuChannel[] {
+  const out: RumbleMenuChannel[] = []
+  for (const i of res.data?.items ?? []) {
+    if (!i.slug) continue
+    const entry: RumbleMenuChannel = {
+      displayName: (i.title || i.name || i.slug).trim(),
+      id: `${i.type === 'channel' ? 'c' : 'user'}/${i.slug}`.toLowerCase(),
+      avatarUrl: i.thumb || undefined
+    }
+    if (i.live_video_uri) {
+      let path = i.live_video_uri
+      try {
+        path = new URL(i.live_video_uri, 'https://rumble.com').pathname
+      } catch {
+        // Keep it as given.
+      }
+      entry.live = { videoPath: path, viewers: i.watching_now_count ?? undefined }
+    }
+    out.push(entry)
+  }
+  return out
+}
+
+/** Every followed channel, from rumble.com/followed-channels (no live state there). */
+export function parseRumbleFollowedChannels(html: string): RumbleMenuChannel[] {
+  const $ = cheerio.load(html)
+  const out: RumbleMenuChannel[] = []
+  $('li.followed-channel').each((_, el) => {
+    const node = $(el)
+    const href = node.find('a[href]').first().attr('href') || ''
+    const path = href.split('?')[0].replace(/^\//, '').toLowerCase()
+    if (!/^(c|user)\/[^/]+$/.test(path)) return
+    const displayName = (node.find('.line-clamp-2').first().text() || node.find('img').attr('title') || '').trim()
+    out.push({ displayName: displayName || path.split('/')[1], id: path, avatarUrl: node.find('img.channel__image').attr('src') || undefined })
+  })
+  return out
+}
+
 /** Video watch page → ids needed for the player and chat, plus the channel it belongs to. */
 export function parseRumbleVideoPage(html: string): { numericId?: string; channelId?: string; title?: string; thumbnail?: string } {
   const $ = cheerio.load(html)
