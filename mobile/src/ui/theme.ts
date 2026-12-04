@@ -100,7 +100,9 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   twitch: '#9146FF',
   youtube: '#FF0033',
   kick: '#53FC18',
-  rumble: '#85C742'
+  rumble: '#85C742',
+  // X's brand is black or white; its slate gray shows on both light and dark.
+  x: '#536471'
 }
 
 /** Text/icon color that reads on the platform's brand color. */
@@ -108,7 +110,8 @@ export const PLATFORM_ON_COLOR: Record<Platform, string> = {
   twitch: '#ffffff',
   youtube: '#ffffff',
   kick: '#000000',
-  rumble: '#ffffff'
+  rumble: '#ffffff',
+  x: '#ffffff'
 }
 
 export const formatViewers = (n?: number): string =>

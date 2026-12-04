@@ -1,20 +1,21 @@
 import type { LinuxPad } from './linuxPads'
 
-export const PLATFORMS = ['twitch', 'youtube', 'kick', 'rumble'] as const
+export const PLATFORMS = ['twitch', 'youtube', 'kick', 'rumble', 'x'] as const
 export type Platform = (typeof PLATFORMS)[number]
 
 export const PLATFORM_LABEL: Record<Platform, string> = {
   twitch: 'Twitch',
   youtube: 'YouTube',
   kick: 'Kick',
-  rumble: 'Rumble'
+  rumble: 'Rumble',
+  x: 'X'
 }
 
 export interface Channel {
   /** `${platform}:${id}` — stable across follows refreshes */
   key: string
   platform: Platform
-  /** twitch login, YouTube UC… id, kick slug, rumble path ("c/Name" or "user/Name") */
+  /** twitch login, YouTube UC… id, kick slug, rumble path ("c/Name" or "user/Name"), X account id (numeric) */
   id: string
   displayName: string
   avatarUrl?: string
@@ -27,12 +28,14 @@ export interface LiveInfo {
   thumbnail?: string
   category?: string
   startedAt?: string
-  /** YouTube video id / Rumble embed id (e.g. "v7f8h0u") */
+  /** YouTube video id / Rumble embed id (e.g. "v7f8h0u") / X broadcast id */
   streamId?: string
   /** Rumble numeric video id used by the chat popup */
   chatId?: string
   /** Rumble: the stream's video page (where its description is read from) */
   pageUrl?: string
+  /** X: the stream's own HLS link, played by StreamHub's player rather than a player page. */
+  hlsUrl?: string
 }
 
 export type MediaKind = 'vod' | 'video' | 'clip' | 'short'
@@ -181,12 +184,22 @@ export interface AccountInfo {
 export interface ChatTarget {
   platform: Platform
   channelId: string
-  /** YouTube: the live video id. */
+  /** YouTube: the live video id. X: the broadcast id. */
   streamId?: string
   /** Rumble: the stream's chat id. */
   chatId?: string
   /** The channel's name, for its emotes' heading in the picker. */
   channelName?: string
+}
+
+/** A message in an X stream's chat (drawn by StreamHub; X has no chat page to show). */
+export interface XChatMessage {
+  /** X's timestamp id (nanoseconds), also the feed's cursor. */
+  id: string
+  user: string
+  handle?: string
+  avatar?: string
+  text: string
 }
 
 export type ChatSendResult = { ok: true } | { ok: false; error: string; reconnect?: boolean }
@@ -370,6 +383,11 @@ export interface Api {
   cancelPhoneSignIn(): Promise<void>
   /** `live`: a live stream (no seeking controls). */
   openPip(target: { platform: Platform; url: string; hls?: boolean; startAt?: number; live?: boolean }): Promise<boolean>
+  /**
+   * X: a stream's chat messages after `cursor` (the last one's id; none for the recent ones). Waits a
+   * couple of seconds for new ones; call again with the returned cursor to keep up.
+   */
+  xChat(broadcastId: string, cursor?: string): Promise<{ messages: XChatMessage[]; cursor?: string }>
   /** Sends a message in a stream's chat as your account on its platform. `reconnect`: sign in (again) first. */
   sendChat(target: ChatTarget, text: string): Promise<ChatSendResult>
   /** Gets a stream's chat ready to send (connects and looks things up), so messages go out at once. */

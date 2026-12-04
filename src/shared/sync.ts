@@ -195,7 +195,8 @@ export const LOGIN_DOMAINS: Record<Platform, string[]> = {
   twitch: ['twitch.tv'],
   youtube: ['youtube.com', 'google.com'],
   kick: ['kick.com'],
-  rumble: ['rumble.com']
+  rumble: ['rumble.com'],
+  x: ['x.com', 'twitter.com']
 }
 
 /** Cookie names that carry a sign-in (not the anti-forgery tokens, which change on every request). */

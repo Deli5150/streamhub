@@ -12,7 +12,7 @@ import {
   VideoIcon
 } from 'lucide-react'
 import type { Channel } from '@shared/types'
-import { channelPageUrl, embedUrl } from '@shared/urls'
+import { channelPageUrl, embedUrl, liveHlsUrl } from '@shared/urls'
 import { combinedEdits, groupOf } from '../lib/combined'
 import { useUi } from '../store'
 import { PLATFORM_META } from './platform'
@@ -24,7 +24,9 @@ import { useContextMenu, type MenuItem } from './ui'
  */
 export function openPipFor(channel: Channel, live = useUi.getState().app?.live[channel.key]): void {
   const url = live && embedUrl(channel, live)
+  const hls = live && liveHlsUrl(channel, live)
   if (url) void window.api.openPip({ platform: channel.platform, url, live: true })
+  else if (hls) void window.api.openPip({ platform: channel.platform, url: hls, hls: true, live: true })
 }
 
 /** Right-click menu shared by every channel row and card, including combined-channel management. */

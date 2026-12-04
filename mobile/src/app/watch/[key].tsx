@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams } from 'expo-router'
 import type { Channel, LiveInfo } from '@shared/types'
-import { embedUrl } from '@shared/urls'
+import { embedUrl, liveHlsUrl } from '@shared/urls'
 import { groupOf } from '../../../../src/renderer/src/lib/combined'
 import { actions, useApp } from '../../lib/hub'
 import { savedChannelId, savedLive, useChannel } from '../../lib/ui'
@@ -60,7 +60,9 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const videoChannel = members.find((m) => m.key === videoKey) ?? channel
   const chatChannel = members.find((m) => m.key === chatKey) ?? channel
   const videoLive = app.live[videoChannel.key] ?? live
-  const url = embedUrl(videoChannel, videoLive)
+  // X: no player page; its HLS link plays in the app's own video player.
+  const page = embedUrl(videoChannel, videoLive)
+  const url = page ?? liveHlsUrl(videoChannel, videoLive)
   const together = useTogether(videoChannel, videoLive.title)
   const saved = app.watchLater.some((i) => i.id === savedChannelId(videoChannel.key))
   useAutoPip(Boolean(url))
@@ -75,6 +77,7 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
       key={url}
       platform={videoChannel.platform}
       url={url}
+      hls={!page}
       castInfo={{ title: videoLive?.title || videoChannel.displayName, subtitle: videoChannel.displayName, thumbnail: videoLive?.thumbnail }}
       style={landscape && !inPip ? { flex: 1 } : typing && !landscape ? styles.typingPlayer : styles.pipSafe}
     />

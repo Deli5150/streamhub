@@ -12,6 +12,9 @@ export function embedUrl(ch: Channel, live?: LiveInfo): string | null {
       return `https://player.kick.com/${ch.id}?autoplay=true`
     case 'rumble':
       return live?.streamId ? `https://rumble.com/embed/${live.streamId}/?autoplay=2` : null
+    case 'x':
+      // No player page: StreamHub plays the stream's HLS link itself (liveHlsUrl).
+      return null
   }
 }
 
@@ -25,6 +28,9 @@ export function chatUrl(ch: Channel, live?: LiveInfo): string | null {
       return `https://kick.com/popout/${ch.id}/chat`
     case 'rumble':
       return live?.chatId ? `https://rumble.com/chat/popup/${live.chatId}` : null
+    case 'x':
+      // No chat page: StreamHub draws X's chat itself (XChat).
+      return null
   }
 }
 
@@ -38,8 +44,13 @@ export function channelPageUrl(ch: Channel): string {
       return `https://kick.com/${ch.id}`
     case 'rumble':
       return `https://rumble.com/${ch.id}`
+    case 'x':
+      return `https://x.com/i/user/${ch.id}`
   }
 }
+
+/** A live stream StreamHub plays from its HLS link rather than a player page (X). */
+export const liveHlsUrl = (ch: Channel, live?: LiveInfo): string | null => (ch.platform === 'x' ? (live?.hlsUrl ?? null) : null)
 
 /** Rumble embed ids are the numeric video id in base 36, prefixed with "v". */
 export const rumbleEmbedId = (numericId: string): string => 'v' + Number(numericId).toString(36)

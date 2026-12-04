@@ -15,9 +15,11 @@ import {
   XIcon
 } from 'lucide-react'
 import type { Channel, ChatTarget, LiveInfo } from '@shared/types'
-import { channelPageUrl, chatUrl, embedUrl } from '@shared/urls'
+import { channelPageUrl, chatUrl, embedUrl, liveHlsUrl } from '@shared/urls'
 import { formatViewers, uptime, useChannel, useTheaterEsc, useUi } from '../store'
 import { ChannelAvatar } from './ChannelAvatar'
+import { HlsVideo } from './HlsVideo'
+import { XChat } from './XChat'
 import { groupOf } from '../lib/combined'
 import { openPipFor } from './channelMenu'
 import { PLATFORM_META, PlatformOverlayBadge } from './platform'
@@ -71,8 +73,12 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const chatChannel = members.find((c) => c.key === chatKey) ?? channel
   const videoLive = app?.live[videoChannel.key] ?? live
   const player = embedUrl(videoChannel, videoLive)
+  // X: no player page; its HLS link plays in StreamHub's own player.
+  const hls = player ? null : liveHlsUrl(videoChannel, videoLive)
   // Casting to a TV: the TV plays the stream and this shows what's playing where.
-  const cast = useCastPlayback(player ? { platform: videoChannel.platform, url: player, title: videoLive.title, subtitle: videoChannel.displayName, thumbnail: videoLive.thumbnail } : null)
+  const cast = useCastPlayback(
+    player || hls ? { platform: videoChannel.platform, url: (player ?? hls)!, hls: !player, title: videoLive.title, subtitle: videoChannel.displayName, thumbnail: videoLive.thumbnail } : null
+  )
   // Switching the stream while it's in picture in picture moves picture in picture to the new
   // source, instead of leaving the old one floating and starting the new one here. Until it's
   // playing there, the in-app player waits (it would play out loud meanwhile).
@@ -80,12 +86,14 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const pickStream = (key: string): void => {
     const next = members.find((c) => c.key === key)
     const nextLive = next && app?.live[next.key]
-    const nextUrl = next && nextLive && embedUrl(next, nextLive)
+    const nextPage = next && nextLive ? embedUrl(next, nextLive) : null
+    const nextUrl = nextPage ?? (next && nextLive ? liveHlsUrl(next, nextLive) : null)
+    const current = player ?? hls
     setVideoKey(key)
-    if (!nextUrl || nextUrl === player || !player || useUi.getState().pip !== player) return
+    if (!next || !nextUrl || nextUrl === current || !current || useUi.getState().pip !== current) return
     setPipMoving(true)
     void window.api
-      .openPip({ platform: next.platform, url: nextUrl, live: true })
+      .openPip({ platform: next.platform, url: nextUrl, hls: !nextPage, live: true })
       .catch(() => false)
       .finally(() => setPipMoving(false))
   }
@@ -144,6 +152,8 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
                 <CastingView cast={cast} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : player ? (
                 <WebView key={player} platform={videoChannel.platform} src={player} className={mini ? 'aspect-video w-full' : 'size-full'} />
+              ) : hls ? (
+                <HlsVideo key={hls} src={hls} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : (
                 <div className="grid size-full place-items-center text-tertiary">Stream player unavailable</div>
               )}
@@ -236,7 +246,12 @@ export function ChatPanel({ channel, src, switcher }: { channel: Channel; src: s
             </>
           )}
         </div>
-        {src ? (
+        {channel.platform === 'x' && live?.streamId ? (
+          <>
+            <XChat broadcastId={live.streamId} pageRef={page} className="flex-1" />
+            <ChatBox target={target} page={page} onUseOwn={() => setOwnBox(true)} />
+          </>
+        ) : src ? (
           <>
             <WebView
               key={`${src}${ownBox ? '#own' : ''}`}

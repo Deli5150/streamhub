@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.2]
+
+### New
+
+- **X (Twitter)**, a fifth platform, on the desktop, the phones and Steam Big Picture. Sign in on x.com and everyone you follow there is listed. Their live broadcasts show up like any other stream, with title, viewers and go-live notifications. They play in StreamHub's player, picture in picture, Multi-View and on a TV. The chat beside them is X's, read and sent as you.
+
 ## [2.0.1-beta.1]
 
 ### Fixed

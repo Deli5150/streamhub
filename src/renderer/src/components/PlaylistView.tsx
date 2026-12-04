@@ -17,7 +17,7 @@ import {
   ExternalLinkIcon
 } from 'lucide-react'
 import type { SavedItem } from '@shared/types'
-import { embedUrl } from '@shared/urls'
+import { embedUrl, liveHlsUrl } from '@shared/urls'
 import { progressFraction, progressKey, resumePosition, useVodProgress, withStartTime } from '../lib/vodProgress'
 import { ChaptersButton, useChapters } from './Chapters'
 import { useQueue } from '../lib/queue'
@@ -153,7 +153,7 @@ export function PlaylistView({ source = 'watchLater', startId }: { source?: Play
   const followed = app?.channels.find((c) => c.key === active.channelKey)
   const live = app?.live[active.channelKey]
   const inPip = pipId === active.id && pip !== null
-  const canPip = active.kind === 'vod' ? Boolean(active.media?.playUrl || active.media?.hlsUrl) : Boolean(followed && live && embedUrl(followed, live))
+  const canPip = active.kind === 'vod' ? Boolean(active.media?.playUrl || active.media?.hlsUrl) : Boolean(followed && live && (embedUrl(followed, live) || liveHlsUrl(followed, live)))
 
   const popOut = async (): Promise<void> => {
     if (active.kind === 'channel') {
@@ -456,10 +456,12 @@ function PlaylistPlayer({
   const channel = app?.channels.find((c) => c.key === item.channelKey)
   const live = app?.live[item.channelKey]
   const url = channel && live ? embedUrl(channel, live) : null
+  const liveHls = channel && live ? liveHlsUrl(channel, live) : null
   // Casting to a TV: the TV plays this item, from where it's got to here.
   const media = item.media?.playUrl ?? item.media?.hlsUrl
   const cast = useCastPlayback(
-    media || url ? { platform: item.platform, url: (media ?? url)!, hls: !item.media?.playUrl && Boolean(item.media?.hlsUrl), startAt, title: item.title, subtitle: item.displayName, thumbnail: item.thumbnail } : null
+    media || url || liveHls
+      ? { platform: item.platform, url: (media ?? url ?? liveHls)!, hls: media ? !item.media?.playUrl && Boolean(item.media?.hlsUrl) : !url, startAt, title: item.title, subtitle: item.displayName, thumbnail: item.thumbnail } : null
   )
   if (cast) return <CastingView cast={cast} className={box} />
 
@@ -485,6 +487,13 @@ function PlaylistPlayer({
   }
 
   if (channel && url) return <WebView key={url} platform={channel.platform} src={url} className={box} />
+  if (liveHls) {
+    return (
+      <div className={box}>
+        <HlsVideo key={liveHls} src={liveHls} />
+      </div>
+    )
+  }
 
   return (
     <div className={`${box} flex flex-col items-center justify-center gap-2 px-6 text-center`}>

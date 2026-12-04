@@ -30,7 +30,8 @@ const PLATFORM_TABS: Record<Channel['platform'], { hasVideos: boolean; clipsLabe
   twitch: { hasVideos: false, clipsLabel: 'Clips' },
   youtube: { hasVideos: true, clipsLabel: 'Shorts' },
   kick: { hasVideos: false, clipsLabel: 'Clips' },
-  rumble: { hasVideos: true, clipsLabel: null }
+  rumble: { hasVideos: true, clipsLabel: null },
+  x: { hasVideos: false, clipsLabel: null }
 }
 
 /** A channel's page: banner, past streams / uploads / clips in tabs, and an in-place video player. */

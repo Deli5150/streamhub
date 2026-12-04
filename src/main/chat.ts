@@ -7,6 +7,7 @@ import { store } from './store'
 import { YOUTUBE_EMOTES, YOUTUBE_EMOTES_OWNER, youtubeEmoteUrl } from '@shared/youtubeEmotes'
 import { googleFetch, googleSignedIn } from './googleAuth'
 import { prepareYouTubeChat, sendYouTubeChat } from './youtubeChat'
+import { sendXChat } from './providers/x'
 
 // StreamHub's own chat box (renderer ChatPanel): the platform's chat page stays in its <webview> for
 // reading, its own message box is hidden, and messages are sent from here as your account on that
@@ -37,6 +38,9 @@ export async function sendChat(t: ChatTarget, text: string): Promise<ChatSendRes
         return await sendKick(t.channelId, message.slice(0, 500))
       case 'rumble':
         return t.chatId ? await sendRumble(t.chatId, message.slice(0, 200)) : { ok: false, error: "This stream's chat isn't available" }
+      case 'x':
+        // x.com caps chat messages at 200 characters.
+        return t.streamId ? await sendXChat(t.streamId, message.slice(0, 200)) : { ok: false, error: "This stream's chat isn't available" }
     }
   } catch (e) {
     return { ok: false, error: (e as Error).message }
@@ -59,6 +63,7 @@ export async function prepareChat(t: ChatTarget): Promise<void> {
       await Promise.all([kickRoom(t.channelId), kickEmoteIds.has(t.channelId) ? null : kickEmotes(t.channelId)]).catch(() => undefined)
       return
     case 'rumble':
+    case 'x':
       return
   }
 }
@@ -87,6 +92,8 @@ async function loadEmotes(t: ChatTarget): Promise<ChatEmoteSet[]> {
       return [...(t.chatId ? await rumbleEmotes(t.chatId).catch(() => []) : []), EMOJI_SET]
     case 'youtube':
       return youtubeEmotes(t)
+    case 'x':
+      return [EMOJI_SET]
   }
 }
 

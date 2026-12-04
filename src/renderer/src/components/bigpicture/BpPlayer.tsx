@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { ArrowLeftIcon, PauseIcon, PlayIcon, QrCodeIcon, RadioIcon, SkipBackIcon, SkipForwardIcon } from 'lucide-react'
 import type { Channel, LiveInfo, MediaItem, Platform } from '@shared/types'
-import { chatUrl, embedUrl } from '@shared/urls'
+import { chatUrl, embedUrl, liveHlsUrl } from '@shared/urls'
 import { focusFirst, focusId, useBp, useBpInput, type BpRoute } from '../../lib/bigPicture'
 import { groupOf } from '../../lib/combined'
 import { progressKey, resumePosition, useVodProgress, withStartTime } from '../../lib/vodProgress'
@@ -11,6 +11,7 @@ import { formatViewers, uptime, useUi } from '../../store'
 import { ChannelAvatar } from '../ChannelAvatar'
 import { clockText } from '../Chapters'
 import { HlsVideo } from '../HlsVideo'
+import { XChat } from '../XChat'
 import { PLATFORM_META } from '../platform'
 import { WebView } from '../WebView'
 import { CHAT_INPUT_HIDDEN_CSS } from '../ChatBox'
@@ -45,6 +46,8 @@ function phoneChatUrl(ch: Channel, live?: LiveInfo): string | null {
       return `https://kick.com/popout/${ch.id}/chat`
     case 'rumble':
       return live?.pageUrl ?? (live?.chatId ? `https://rumble.com/chat/popup/${live.chatId}` : null)
+    case 'x':
+      return live?.streamId ? `https://x.com/i/broadcasts/${live.streamId}` : null
   }
 }
 
@@ -116,17 +119,21 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
     const ch = members.find((m) => m.key === sourceKey) ?? liveChannel
     const live = ch && app?.live[ch.key]
     const src = ch && live ? embedUrl(ch, live) : null
-    const chat = ch && live ? chatUrl(ch, live) : null
+    // X: its HLS link, played by StreamHub's own player.
+    const hls = ch && live ? liveHlsUrl(ch, live) : null
+    // X: no chat page; XChat draws it (marked by its own src).
+    const chat = ch && live ? (ch.platform === 'x' ? (live.streamId ? `xchat:${live.streamId}` : null) : chatUrl(ch, live)) : null
     playing = {
       id: `live:${ch?.key ?? liveKey}`,
       platform: ch?.platform ?? (liveKey.split(':')[0] as Platform),
       src: src ?? undefined,
+      hls: hls ?? undefined,
       live: true,
       title: live?.title || (item ? savedTitle(item) : ''),
       channelName: ch?.displayName ?? item?.displayName ?? '',
       avatarUrl: ch?.avatarUrl ?? item?.avatarUrl,
       chat: ch && chat ? { channel: ch, src: chat } : undefined,
-      unavailable: src ? undefined : `${ch?.displayName ?? item?.displayName ?? 'This channel'} isn't live right now.`
+      unavailable: src || hls ? undefined : `${ch?.displayName ?? item?.displayName ?? 'This channel'} isn't live right now.`
     }
   }
   const liveInfo = playing?.live && app ? app.live[playing.id.replace(/^live:/, '')] : undefined
@@ -365,7 +372,11 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
             })()}
             {playing.chat.channel.displayName} chat
           </div>
-          <WebView key={playing.chat.src} platform={playing.chat.channel.platform} src={playing.chat.src} css={CHAT_INPUT_HIDDEN_CSS /* reading only: typing happens on a phone, from the Chat on phone QR code */} className="min-h-0 flex-1" />
+          {playing.chat.src.startsWith('xchat:') ? (
+            <XChat broadcastId={playing.chat.src.slice('xchat:'.length)} className="flex-1" />
+          ) : (
+            <WebView key={playing.chat.src} platform={playing.chat.channel.platform} src={playing.chat.src} css={CHAT_INPUT_HIDDEN_CSS /* reading only: typing happens on a phone, from the Chat on phone QR code */} className="min-h-0 flex-1" />
+          )}
         </div>
       )}
       {qrOpen && phoneUrl && playing.chat && (

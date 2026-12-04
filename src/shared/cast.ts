@@ -43,6 +43,9 @@ export function castTarget(platform: Platform, url: string, hls = false): CastTa
       const id = u.pathname.match(/^\/embed\/([\w-]{11})/)?.[1] ?? q.get('v')
       return id ? { platform, videoId: id } : null
     }
+    case 'x':
+      // X streams play (and cast) from their HLS link, handed over with hls = true.
+      return null
   }
 }
 

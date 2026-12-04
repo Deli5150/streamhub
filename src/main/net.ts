@@ -47,3 +47,28 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
 
 export const chunk = <T>(arr: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, i * size + size))
+
+/**
+ * A feed that sends one line at a time and stays open (X's live chat): the lines that arrive within
+ * `waitMs`, after which the request is let go.
+ */
+export async function streamLines(p: Platform, url: string, init: RequestInit, waitMs: number): Promise<string[]> {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), waitMs)
+  let text = ''
+  try {
+    const res = await request(p, url, { ...init, signal: abort.signal })
+    const reader = res.body?.getReader()
+    const decoder = new TextDecoder()
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      text += decoder.decode(value, { stream: true })
+    }
+  } catch (e) {
+    if (!abort.signal.aborted) throw e
+  } finally {
+    clearTimeout(timer)
+  }
+  return text.split('\n').filter((l) => l.trim())
+}

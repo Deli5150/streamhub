@@ -22,6 +22,15 @@ export function KickIcon({ className }: { className?: string; strokeWidth?: numb
   )
 }
 
+/** The X logomark. */
+export function XLogoIcon({ className }: { className?: string; strokeWidth?: number }): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={`icon ${className ?? ""}`} aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
 type IconComponent = (props: { className?: string; strokeWidth?: number }) => React.ReactNode
 
 export interface PlatformMeta {
@@ -44,7 +53,8 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
   twitch: { label: 'Twitch', accent: 'text-twitch', activeBg: 'bg-twitch', iconClass: 'size-4', Icon: TwitchIcon, logo: twitchLogo, banner: 'linear-gradient(135deg, #9146FF, #5b2bb0)' },
   youtube: { label: 'YouTube', accent: 'text-support-red', activeBg: 'bg-support-red', iconClass: 'size-4', Icon: YoutubeIcon },
   kick: { label: 'Kick', accent: 'text-support-green', activeBg: 'bg-support-green', iconClass: 'size-3.5', Icon: KickIcon, logo: kickLogo, banner: 'linear-gradient(135deg, #53FC18, #38c10d)' },
-  rumble: { label: 'Rumble', accent: 'text-rumble', activeBg: 'bg-rumble', iconClass: 'size-4', Icon: RumbleIcon, logo: rumbleLogo, banner: '#ffffff' }
+  rumble: { label: 'Rumble', accent: 'text-rumble', activeBg: 'bg-rumble', iconClass: 'size-4', Icon: RumbleIcon, logo: rumbleLogo, banner: '#ffffff' },
+  x: { label: 'X', accent: 'text-primary', activeBg: 'bg-x', iconClass: 'size-3.5', Icon: XLogoIcon, banner: 'linear-gradient(135deg, #0f1419, #000000)' }
 }
 
 /** Small brand-colored dot. */

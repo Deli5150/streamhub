@@ -17,7 +17,8 @@ import {
   XIcon
 } from 'lucide-react'
 import type { Channel } from '@shared/types'
-import { chatUrl, embedUrl } from '@shared/urls'
+import { chatUrl, embedUrl, liveHlsUrl } from '@shared/urls'
+import { HlsVideo } from './HlsVideo'
 import { MAX_MULTI, useChannel, useUi } from '../store'
 import { ChannelAvatar } from './ChannelAvatar'
 import { PlatformDot } from './platform'
@@ -210,6 +211,7 @@ function Tile({
   const { app, focus } = useUi()
   const live = app?.live[channel.key]
   const src = embedUrl(channel, live)
+  const hls = liveHlsUrl(channel, live)
   const menu = useContextMenu()
   const [hover, setHover] = useState(false)
 
@@ -232,6 +234,8 @@ function Tile({
           onVolumeChange={(volume, muted) => onAudioChange({ volume, muted })}
           className="size-full"
         />
+      ) : hls ? (
+        <HlsVideo key={`${hls}-${nonce}`} src={hls} muted={audio.muted} volume={audio.volume} className="size-full" />
       ) : (
         <div className="flex size-full items-center justify-center text-regular text-tertiary">{channel.displayName} (offline)</div>
       )}

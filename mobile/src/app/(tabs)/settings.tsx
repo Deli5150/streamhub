@@ -22,7 +22,8 @@ const HOW: Record<Platform, string> = {
       ? 'Sign in on youtube.com. Your subscriptions are read from that session, and chat is signed in as you.'
       : 'Sign in with Google (read-only access to your subscriptions), then on youtube.com so you can chat as yourself.',
   kick: 'Sign in on kick.com. Your followed channels are read from that session.',
-  rumble: 'Sign in on rumble.com. The channels you follow are read from that session.'
+  rumble: 'Sign in on rumble.com. The channels you follow are read from that session.',
+  x: 'Sign in on x.com. Everyone you follow on X is listed, and their live broadcasts show up here with their chat.'
 }
 
 export default function SettingsScreen(): React.JSX.Element {

@@ -8,7 +8,7 @@ import { PLATFORMS, type Channel, type ChannelPageData, type Platform } from '@s
 
 const REVALIDATE_MS = 30_000
 const PRELOAD_MAX_AGE_MS = 2 * 60 * 60_000
-const PRELOAD_GAP_MS: Record<Platform, number> = { twitch: 4_000, youtube: 1_500, kick: 1_000, rumble: 1_000 }
+const PRELOAD_GAP_MS: Record<Platform, number> = { twitch: 4_000, youtube: 1_500, kick: 1_000, rumble: 1_000, x: 1_000 }
 /** Fewer than the desktop keeps: AsyncStorage values are best kept to a few MB. */
 const MAX_ENTRIES = 250
 const KEY = 'streamhub:channel-pages'

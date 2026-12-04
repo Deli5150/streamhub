@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform as OS, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Image, Platform as OS, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 import { WebView } from 'react-native-webview'
-import type { Channel, LiveInfo } from '@shared/types'
+import type { Channel, ChatSendResult, LiveInfo, XChatMessage } from '@shared/types'
 import { chatUrl } from '@shared/urls'
 import { CHATTER_NAMES, matchMentions, mentionAt, mentionHelperScript } from '@shared/mentions'
 import { prepareYouTubeChat, sendYouTubeChat } from '../../../src/main/youtubeChat'
+import { sendXChat, xChatMessages } from '../../../src/main/providers/x'
 import { allowYouTubeChat, googleSignedIn, signInToYouTubeWeb } from '../desktop/googleAuth'
 import { DESKTOP_UA, GOOGLE_WEB_UA } from '../lib/reader'
 import { IconButton } from './components'
@@ -34,6 +35,8 @@ export function Chat({ channel, live }: { channel: Channel; live?: LiveInfo }): 
   const [chatters, setChatters] = useState<string[]>([])
   const readChatters = (): void => web.current?.injectJavaScript(`window.ReactNativeWebView.postMessage(JSON.stringify({ chatters: ${CHATTER_NAMES} })); true;`)
   const helper = useMemo(() => mentionHelperScript({ dark: c.dark, accent: c.accent }), [c.dark, c.accent])
+  // X has no chat page: StreamHub draws its chat (XChat).
+  if (channel.platform === 'x' && live?.streamId) return <XChat broadcastId={live.streamId} />
   if (!url) {
     return (
       <View style={styles.empty}>
@@ -90,13 +93,108 @@ export function Chat({ channel, live }: { channel: Channel; live?: LiveInfo }): 
   return (
     <View style={{ flex: 1 }}>
       {page}
-      <YouTubeChatBox videoId={live.streamId} chatters={chatters} readChatters={readChatters} />
+      <OwnChatBox
+        id={live.streamId}
+        chatters={chatters}
+        readChatters={readChatters}
+        prepare={prepareYouTubeChat}
+        send={async (videoId, message) => {
+          let res = await sendYouTubeChat(videoId, message)
+          // Connected before chat was added (read-only access): Google asks once for chat, then it sends.
+          if (!res.ok && res.reconnect && googleSignedIn()) {
+            await allowYouTubeChat()
+            res = await sendYouTubeChat(videoId, message)
+          }
+          return res
+        }}
+      />
     </View>
   )
 }
 
-/** StreamHub's message box for a YouTube chat: sends through the Data API as the connected account. */
-function YouTubeChatBox({ videoId, chatters, readChatters }: { videoId: string; chatters: string[]; readChatters(): void }): React.JSX.Element {
+/**
+ * An X stream's chat: X has no chat page, so the messages come from x.com's live chat feed (read a
+ * couple of seconds at a time, see providers/x.ts) and StreamHub's box sends as your X account.
+ */
+function XChat({ broadcastId }: { broadcastId: string }): React.JSX.Element {
+  const c = useColors()
+  const [messages, setMessages] = useState<XChatMessage[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const list = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  const stuck = useRef(true)
+  useEffect(() => {
+    setMessages([])
+    let stopped = false
+    let cursor: string | undefined
+    void (async () => {
+      while (!stopped) {
+        try {
+          const got = await xChatMessages(broadcastId, cursor)
+          if (stopped) return
+          cursor = got.cursor ?? cursor
+          if (got.messages.length) setMessages((m) => [...m, ...got.messages].slice(-200))
+          setError(null)
+        } catch (e) {
+          if (stopped) return
+          setError(/sign|401|session/i.test((e as Error).message) ? 'Sign in to X to see this chat' : 'Chat is reconnecting…')
+          await new Promise((r) => setTimeout(r, 5000))
+        }
+        await new Promise((r) => setTimeout(r, 300))
+      }
+    })()
+    return () => {
+      stopped = true
+    }
+  }, [broadcastId])
+  const chatters = useMemo(() => [...new Set(messages.map((m) => m.handle ?? m.user).reverse())], [messages])
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        ref={list}
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentContainerStyle={styles.xList}
+        onScroll={(e) => {
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+          stuck.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 40
+        }}
+        scrollEventThrottle={100}
+        onContentSizeChange={() => stuck.current && list.current?.scrollToEnd({ animated: false })}
+      >
+        {messages.length === 0 ? <Text style={[styles.xNote, { color: c.fg3 }]}>{error ?? 'Waiting for messages…'}</Text> : null}
+        {messages.map((m) => (
+          <View key={m.id} style={styles.xRow}>
+            {m.avatar ? <Image source={{ uri: m.avatar }} style={styles.xAvatar} /> : <View style={[styles.xAvatar, { backgroundColor: c.bg2 }]} />}
+            <Text style={{ color: c.fg, fontSize: 15, lineHeight: 20, flex: 1 }}>
+              <Text style={{ color: c.fg2, fontWeight: '700' }}>{m.user} </Text>
+              {m.text}
+            </Text>
+          </View>
+        ))}
+        {messages.length > 0 && error ? <Text style={[styles.xNote, { color: c.fg3 }]}>{error}</Text> : null}
+      </ScrollView>
+      <OwnChatBox id={broadcastId} chatters={chatters} readChatters={() => undefined} send={(id, message) => sendXChat(id, message)} />
+    </View>
+  )
+}
+
+/**
+ * StreamHub's message box under a chat that has none of its own here: YouTube's on iPhone (sends
+ * through the Data API as the connected account) and X's.
+ */
+function OwnChatBox({
+  id: videoId,
+  chatters,
+  readChatters,
+  prepare,
+  send: sendMessage
+}: {
+  /** The stream (YouTube video, X broadcast). */
+  id: string
+  chatters: string[]
+  readChatters(): void
+  prepare?(id: string): Promise<unknown>
+  send(id: string, message: string): Promise<ChatSendResult>
+}): React.JSX.Element {
   const c = useColors()
   const [text, setText] = useState('')
   // @mentions: the @name at the cursor, and the people chatting who match it (read from the page
@@ -122,7 +220,7 @@ function YouTubeChatBox({ videoId, chatters, readChatters }: { videoId: string; 
   }
   const [error, setError] = useState<string | null>(null)
   // The chat's id is looked up now, so the first message goes out in one request.
-  useEffect(() => void prepareYouTubeChat(videoId), [videoId])
+  useEffect(() => void prepare?.(videoId), [videoId, prepare])
   const current = useRef(videoId)
   current.current = videoId
   /** Clears at once while the message goes out; it comes back with the reason if YouTube turns it down. */
@@ -131,15 +229,7 @@ function YouTubeChatBox({ videoId, chatters, readChatters }: { videoId: string; 
     if (!message) return
     setText('')
     setError(null)
-    void (async () => {
-      let res = await sendYouTubeChat(videoId, message)
-      // Connected before chat was added (read-only access): Google asks once for chat, then it sends.
-      if (!res.ok && res.reconnect && googleSignedIn()) {
-        await allowYouTubeChat()
-        res = await sendYouTubeChat(videoId, message)
-      }
-      return res
-    })()
+    sendMessage(videoId, message)
       .catch((e: Error) => ({ ok: false as const, error: e.message }))
       .then((res) => {
         if (res.ok || current.current !== videoId) return
@@ -197,6 +287,10 @@ const YOUTUBE_CHAT_READABLE = (hideInput: boolean): string => `(function () {
 })(); true;`
 
 const styles = StyleSheet.create({
+  xList: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  xRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  xAvatar: { width: 22, height: 22, borderRadius: 11, marginTop: 1 },
+  xNote: { textAlign: 'center', paddingVertical: 20, fontSize: 13 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   box: { gap: 4, paddingHorizontal: 8, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },
   boxRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },

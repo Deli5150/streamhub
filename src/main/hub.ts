@@ -16,8 +16,9 @@ import { rumble } from './providers/rumble'
 import { twitch } from './providers/twitch'
 import type { Provider } from './providers/types'
 import { youtube } from './providers/youtube'
+import { x } from './providers/x'
 
-const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble }
+const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
 /** Cached live status younger than this is shown at launch while fresh status loads. */
 const LIVE_CACHE_MAX_AGE_MS = 15 * 60_000

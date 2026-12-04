@@ -1,6 +1,6 @@
 // Pure parsers for scraped / unofficial responses. Kept free of Electron imports so they can be unit tested.
 import * as cheerio from 'cheerio'
-import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type YouTubePlaylistSummary } from '@shared/types'
+import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type XChatMessage, type YouTubePlaylistSummary } from '@shared/types'
 import { parseCount, rumbleEmbedId } from '@shared/urls'
 
 // ---------- YouTube RSS ----------
@@ -1021,3 +1021,55 @@ export function parseYouTubeChapters(html: string): VideoChapter[] {
   }
   return chapters.length >= 3 && chapters[0].start === 0 ? chapters : []
 }
+
+// ---------- X ----------
+
+/** One live broadcast from the fleetline. */
+export interface FleetVideo {
+  id: string
+  state?: string
+  status?: string
+  image_url?: string
+  n_total_watching?: number
+  start?: string
+  twitter_id?: string
+  twitter_username?: string
+  user_display_name?: string
+  profile_image_url?: string
+}
+
+/** The broadcasts the accounts you follow are live with right now. */
+export function parseFleetline(res: { threads?: Array<{ live_content?: { livevideo?: FleetVideo } }> }): FleetVideo[] {
+  return (res.threads ?? []).map((t) => t.live_content?.livevideo).filter((v): v is FleetVideo => Boolean(v?.id && v.twitter_id && (v.state ?? 'RUNNING') === 'RUNNING'))
+}
+
+interface XChatLine {
+  ts?: string
+  chatType?: number
+  userId?: string
+  message?: string
+  userInfo?: { displayName?: string; username?: string; profileImageUrl?: string }
+}
+
+/** Chat messages from x.com's live chat feed (chatType 1 is a message; the rest are joins, hearts and the like). */
+export function parseXChat(lines: string[]): XChatMessage[] {
+  const out: XChatMessage[] = []
+  for (const line of lines) {
+    let m: XChatLine
+    try {
+      m = JSON.parse(line) as XChatLine
+    } catch {
+      continue
+    }
+    if (m.chatType !== 1 || !m.ts || !m.message) continue
+    out.push({
+      id: m.ts,
+      user: m.userInfo?.displayName || m.userInfo?.username || 'Someone',
+      handle: m.userInfo?.username,
+      avatar: m.userInfo?.profileImageUrl,
+      text: m.message
+    })
+  }
+  return out
+}
+

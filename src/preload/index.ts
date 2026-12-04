@@ -28,6 +28,7 @@ const api: Api = {
   updateSettings: (patch) => ipcRenderer.invoke('update-settings', patch),
   setShortcuts: (bindings) => ipcRenderer.invoke('set-shortcuts', bindings),
   openPip: (target) => ipcRenderer.invoke('open-pip', target),
+  xChat: (broadcastId, cursor) => ipcRenderer.invoke('x-chat', broadcastId, cursor),
   sendChat: (target, text) => ipcRenderer.invoke('chat-send', target, text),
   prepareChat: (target) => ipcRenderer.send('chat-prepare', target),
   chatEmotes: (target) => ipcRenderer.invoke('chat-emotes', target),

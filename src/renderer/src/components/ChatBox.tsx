@@ -170,9 +170,12 @@ export function ChatBox({
           <Button variant="accent" onClick={connect}>
             Sign in
           </Button>
-          <Button variant="plain" onClick={onUseOwn} title={`Show ${meta.label}'s own chat box`}>
-            Use {meta.label}'s box
-          </Button>
+          {/* X has no chat page with a box of its own. */}
+          {target.platform !== 'x' && (
+            <Button variant="plain" onClick={onUseOwn} title={`Show ${meta.label}'s own chat box`}>
+              Use {meta.label}'s box
+            </Button>
+          )}
         </div>
       </div>
     )
@@ -189,7 +192,7 @@ export function ChatBox({
             <Button size="small" onClick={connect}>
               Sign in
             </Button>
-          ) : (
+          ) : target.platform === 'x' ? null : (
             <Button size="small" variant="plain" onClick={onUseOwn} title={`Show ${meta.label}'s own chat box`}>
               Use {meta.label}'s box
             </Button>

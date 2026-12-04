@@ -139,6 +139,8 @@
   --color-support-green: var(--green);
   --color-twitch: #9146ff;
   --color-rumble: #85c742;
+  /* X's brand is black or white; its slate gray shows on both light and dark, with white text on it. */
+  --color-x: #536471;
 
   --radius-control: 12px;
   --radius-panel: 18px;
@@ -285,11 +287,11 @@ webview {
 }
 
 /* Icons on a colored fill keep their normal look (a glow there just blurs them). */
-:root[data-theme-ogx] :is([class*="bg-accent"], [class*="bg-twitch"], [class*="bg-rumble"], [class*="bg-support-"]) :is(svg.lucide, svg.icon) {
+:root[data-theme-ogx] :is([class*="bg-accent"], [class*="bg-twitch"], [class*="bg-rumble"], [class*="bg-x"], [class*="bg-support-"]) :is(svg.lucide, svg.icon) {
   filter: none;
 }
 
-:root[data-theme-ogx] :is([class*="bg-accent"], [class*="bg-twitch"], [class*="bg-rumble"], [class*="bg-support-"]) :is(svg.lucide, svg.icon) {
+:root[data-theme-ogx] :is([class*="bg-accent"], [class*="bg-twitch"], [class*="bg-rumble"], [class*="bg-x"], [class*="bg-support-"]) :is(svg.lucide, svg.icon) {
   color: revert-layer;
 }
 

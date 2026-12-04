@@ -13,7 +13,8 @@ import { sessionFor } from './net'
 const HOME: Partial<Record<Platform, string>> = {
   twitch: 'https://www.twitch.tv/',
   kick: 'https://kick.com/',
-  rumble: 'https://rumble.com/'
+  rumble: 'https://rumble.com/',
+  x: 'https://x.com/home'
 }
 const KEEPALIVE_MS = 12 * 60 * 60_000
 const FIRST_KEEPALIVE_MS = 60_000

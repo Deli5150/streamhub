@@ -8,6 +8,8 @@ export function HlsVideo({
   onProgress,
   onEnded,
   controls = true,
+  muted,
+  volume,
   className = ''
 }: {
   src: string
@@ -16,6 +18,9 @@ export function HlsVideo({
   onEnded?(): void
   /** The browser's own controls (the PiP window draws its own). */
   controls?: boolean
+  /** Sound, for players that set it from outside (Multi-View). */
+  muted?: boolean
+  volume?: number
   className?: string
 }): React.JSX.Element {
   const ref = useRef<HTMLVideoElement>(null)
@@ -67,6 +72,13 @@ export function HlsVideo({
       hls?.destroy()
     }
   }, [src, startAt])
+
+  useEffect(() => {
+    const video = ref.current
+    if (!video) return
+    if (muted !== undefined) video.muted = muted
+    if (volume !== undefined) video.volume = Math.max(0, Math.min(1, volume))
+  }, [muted, volume])
 
   return <video ref={ref} controls={controls} autoPlay data-hls-src={src} playsInline className={`h-full w-full bg-black ${className}`} />
 }

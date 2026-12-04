@@ -34,7 +34,8 @@ const PLATFORM_TABS: Record<Platform, Pick<ChannelPageData, 'hasVideos' | 'clips
   twitch: { hasVideos: false, clipsLabel: 'Clips' },
   youtube: { hasVideos: true, clipsLabel: 'Shorts' },
   kick: { hasVideos: false, clipsLabel: 'Clips' },
-  rumble: { hasVideos: true, clipsLabel: null }
+  rumble: { hasVideos: true, clipsLabel: null },
+  x: { hasVideos: false, clipsLabel: null }
 }
 type ClipWindow = 'all' | 'day' | 'week' | 'month'
 const CLIP_WINDOW_MS: Record<Exclude<ClipWindow, 'all'>, number> = { day: 864e5, week: 7 * 864e5, month: 30 * 864e5 }

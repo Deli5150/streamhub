@@ -15,7 +15,8 @@ export const LOGIN_ORIGINS: Record<Platform, string[]> = {
   twitch: ['https://www.twitch.tv', 'https://twitch.tv', 'https://passport.twitch.tv', 'https://id.twitch.tv', 'https://gql.twitch.tv'],
   youtube: ['https://www.youtube.com', 'https://youtube.com', 'https://accounts.google.com', 'https://www.google.com'],
   kick: ['https://kick.com', 'https://www.kick.com'],
-  rumble: ['https://rumble.com', 'https://www.rumble.com']
+  rumble: ['https://rumble.com', 'https://www.rumble.com'],
+  x: ['https://x.com', 'https://twitter.com', 'https://api.x.com']
 }
 
 const WEBKIT = { iosCookieStore: 'webKit' } as const
@@ -56,6 +57,8 @@ export const browserUserAgent = (): string => ''
  * pages need no cookies and are fetched directly.
  */
 const IN_PAGE: Partial<Record<Platform, string>> = { kick: 'https://kick.com/robots.txt', rumble: 'https://rumble.com/robots.txt' }
+/** Fetched directly, but with the WebViews' cookies (X's API takes its sign-in from them). */
+const WITH_COOKIES = new Set<Platform>(['x'])
 
 const pageReady = new Map<Platform, Promise<void>>()
 
@@ -105,7 +108,7 @@ async function directFetch(p: Platform, url: string, init: RequestInit): Promise
   const headers = plainHeaders(init.headers)
   const ua = readerUserAgent(p)
   if (ua && !Object.keys(headers).some((h) => h.toLowerCase() === 'user-agent')) headers['User-Agent'] = ua
-  if (IN_PAGE[p]) {
+  if (IN_PAGE[p] || WITH_COOKIES.has(p)) {
     const cookie = await CookieManager.getCookieHeader(url, WEBKIT).catch(() => '')
     if (cookie) headers.Cookie = cookie
   }
@@ -144,3 +147,43 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
 
 export const chunk = <T,>(arr: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(arr.length / size) }, (_, i) => arr.slice(i * size, i * size + size))
+
+/**
+ * A feed that sends one line at a time and stays open (X's live chat): the lines that arrive within
+ * `waitMs`, after which the request is let go. React Native's fetch can't read a response as it
+ * arrives, but XMLHttpRequest's progress events can.
+ */
+export async function streamLines(p: Platform, url: string, init: RequestInit, waitMs: number): Promise<string[]> {
+  const headers = plainHeaders(init.headers)
+  const ua = readerUserAgent(p)
+  if (ua) headers['User-Agent'] = ua
+  const cookie = await CookieManager.getCookieHeader(url, WEBKIT).catch(() => '')
+  if (cookie) headers.Cookie = cookie
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    let text = ''
+    let settled = false
+    const finish = (err?: Error): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      xhr.abort()
+      if (err) reject(err)
+      else resolve(text.split('\n').filter((l) => l.trim()))
+    }
+    const timer = setTimeout(() => finish(), waitMs)
+    xhr.open(init.method ?? 'GET', url)
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
+    xhr.onprogress = () => (text = xhr.responseText)
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState === 2 && xhr.status === 401) finish(new AuthError(`${p}: session expired`))
+      else if (xhr.readyState === 2 && xhr.status >= 400) finish(new Error(`${p}: HTTP ${xhr.status} for ${url}`))
+      else if (xhr.readyState === 4) {
+        text = xhr.responseText
+        finish()
+      }
+    }
+    xhr.onerror = () => finish(new Error(`${p}: no response for ${url}`))
+    xhr.send()
+  })
+}

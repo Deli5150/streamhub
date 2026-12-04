@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type SavedItem, type TogetherChannel, type ChannelPlaylist, type MediaPage } from '@shared/types'
 import { kick } from '../../../src/main/providers/kick'
 import { rumble } from '../../../src/main/providers/rumble'
+import { x } from '../../../src/main/providers/x'
 import { twitch } from '../../../src/main/providers/twitch'
 import type { Provider } from '../../../src/main/providers/types'
 import { getSaved, savedOps, syncSaved } from '../../../src/main/watchLater'
@@ -21,7 +22,7 @@ import { youtubeProvider, youtubeWeb } from './youtubeWeb'
 // actions the screens call. The providers are the desktop's own. State is published to the screens
 // through the useApp store instead of IPC.
 
-const providers: Record<Platform, Provider> = { twitch, youtube: youtubeProvider, kick, rumble }
+const providers: Record<Platform, Provider> = { twitch, youtube: youtubeProvider, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
 const SYNC_TIMEOUT_MS = 90_000
 const LIVE_CACHE_MAX_AGE_MS = 15 * 60_000

@@ -1,6 +1,6 @@
 # StreamHub
 
-A Twitch-style desktop app that puts the channels you follow on **Twitch, YouTube, Kick and Rumble** in one sidebar, with profile pictures and live status. It has a player with chat, go-live notifications, a 2–4 stream multi-view, and recent videos for offline channels.
+A Twitch-style desktop app that puts the channels you follow on **Twitch, YouTube, Kick, Rumble and X** in one sidebar, with profile pictures and live status. It has a player with chat, go-live notifications, a 2–4 stream multi-view, and recent videos for offline channels.
 
 No developer keys, client IDs or `.env` file. You sign in on each platform's own website inside the app, and StreamHub reads the channels you follow from your signed-in session.
 
@@ -67,11 +67,11 @@ A desktop app's "client secret" isn't actually secret (Google ships it in every 
 
 ## Steam Deck sign-in
 
-The Steam copy (from the Steam installer) is Big Picture only: there's no usual window, and **Settings** (the gear at the top right, or Start) covers accounts, Sync with Google, YouTube playlists, playback, updates, feedback and quitting. Every sign-in uses **Sign in** on the Deck. Google's opens in the browser; if Game Mode doesn't show it, sign in once from Desktop Mode, and it carries over to Game Mode. YouTube also has **Sign in with phone**: a QR code opens google.com/device on your phone, where you enter the code shown and approve. That needs a second OAuth client of the **TVs and Limited Input devices** type, set as `MAIN_VITE_GOOGLE_TV_CLIENT_ID` and `MAIN_VITE_GOOGLE_TV_CLIENT_SECRET` in `.env`. Sync with Google can't sign in this way, because Google doesn't allow its Drive app folder from TVs. Twitch, Kick and Rumble sign-ins can also come over through Sync with Google from StreamHub on your phone or computer. To try the Big Picture only mode on another computer, start StreamHub with `--big-picture-only`.
+The Steam copy (from the Steam installer) is Big Picture only: there's no usual window, and **Settings** (the gear at the top right, or Start) covers accounts, Sync with Google, YouTube playlists, playback, updates, feedback and quitting. Every sign-in uses **Sign in** on the Deck. Google's opens in the browser; if Game Mode doesn't show it, sign in once from Desktop Mode, and it carries over to Game Mode. YouTube also has **Sign in with phone**: a QR code opens google.com/device on your phone, where you enter the code shown and approve. That needs a second OAuth client of the **TVs and Limited Input devices** type, set as `MAIN_VITE_GOOGLE_TV_CLIENT_ID` and `MAIN_VITE_GOOGLE_TV_CLIENT_SECRET` in `.env`. Sync with Google can't sign in this way, because Google doesn't allow its Drive app folder from TVs. Twitch, Kick, Rumble and X sign-ins can also come over through Sync with Google from StreamHub on your phone or computer. To try the Big Picture only mode on another computer, start StreamHub with `--big-picture-only`.
 
 ## Sync with Google
 
-**Accounts → Sync with Google** keeps your Twitch, YouTube, Kick and Rumble sign-ins, settings, followed channels, combined channels, muted alerts and Watch Later the same on every computer and phone with StreamHub. Signing in with Google on a new device signs it in to your platforms too. Everything is stored in one file (`streamhub-sync.json`) in your Google Drive's hidden app folder. Only StreamHub can see that folder, and it doesn't appear in your Drive. The format and merge rules are in `src/shared/sync.ts`.
+**Accounts → Sync with Google** keeps your Twitch, YouTube, Kick, Rumble and X sign-ins, settings, followed channels, combined channels, muted alerts and Watch Later the same on every computer and phone with StreamHub. Signing in with Google on a new device signs it in to your platforms too. Everything is stored in one file (`streamhub-sync.json`) in your Google Drive's hidden app folder. Only StreamHub can see that folder, and it doesn't appear in your Drive. The format and merge rules are in `src/shared/sync.ts`.
 
 It uses the same Google Cloud project and OAuth client as YouTube sign-in (above), plus two more steps:
 
@@ -101,6 +101,7 @@ Each platform has its own persistent browser session (`persist:<platform>`). The
 | YouTube | Google sign-in in your web browser | YouTube Data API (`subscriptions`) | Each channel's `/live` link, checked with the Data API (every 2 min) |
 | Kick | kick.com | `kick.com/api/v2/channels/followed` with your session | Same response (every 1 min) |
 | Rumble | rumble.com | The "Following" section of Rumble's navigation menu | Same menu (every 2 min) |
+| X | x.com | Everyone you follow (`1.1/friends/list`, with your session) | The live rings at the top of X's home timeline (`fleets/v1/fleetline`, every 1 min) |
 
 The page readers live in `src/main/providers/pageScripts.ts` and `parsers.ts`. They key off links, images and text rather than CSS class names, but any site redesign can still break them. When a read fails, the Accounts page shows the error and a **Reconnect** button.
 
@@ -108,6 +109,7 @@ Known limits:
 - YouTube shows one live stream per channel (the one its `/live` link leads to), even if a channel runs two at once.
 - Chat is each platform's own chat page, with its message box replaced by StreamHub's, the same on every platform, with an emote button for the channel's emotes, the platform's global ones and emoji. Messages are sent as your account: on Twitch through its chat server, on Kick and Rumble the way their chat pages send them, and on YouTube through the Data API (each YouTube message uses some of the Cloud project's daily API quota, shared by everyone using that build). If a platform turns a message down for a reason StreamHub doesn't know, **Use its box** brings back the platform's own message box.
 - Some Twitch channels show their login name instead of their styled display name.
+- X: StreamHub uses the same internal endpoints x.com's pages call (`src/main/providers/x.ts`), so a change on X's side can break it. Live broadcasts play from their own HLS link in StreamHub's player (and cast as is). X has no chat page, so StreamHub draws X's chat itself from x.com's live chat feed and sends with x.com's `sendLiveChat` call. Channel pages show the live broadcast only; past broadcasts stay on X. Spaces (audio) aren't shown.
 
 ## Scripts
 

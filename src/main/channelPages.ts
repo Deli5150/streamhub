@@ -12,7 +12,7 @@ const REVALIDATE_MS = 30_000
 /** The preloader keeps every followed channel's page at most this old. */
 const PRELOAD_MAX_AGE_MS = 60 * 60_000
 /** Pause between background loads on one platform, to stay light on the sites and the CPU. */
-const PRELOAD_GAP_MS: Record<Platform, number> = { twitch: 1_500, youtube: 400, kick: 300, rumble: 300 }
+const PRELOAD_GAP_MS: Record<Platform, number> = { twitch: 1_500, youtube: 400, kick: 300, rumble: 300, x: 300 }
 /** Channels kept on disk (most recently loaded). */
 const MAX_ENTRIES = 600
 
