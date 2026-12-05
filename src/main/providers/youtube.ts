@@ -113,7 +113,7 @@ export const youtube: Provider = {
     let page: string | null = null
     for (let i = 0; i < 100; i++) {
       const res: YouTubeSubscriptionsResponse = await googleGet<YouTubeSubscriptionsResponse>(
-        `${API}/subscriptions?part=snippet&mine=true&maxResults=50&order=alphabetical${page ? `&pageToken=${page}` : ''}`
+        `${API}/subscriptions?part=snippet&mine=true&maxResults=50${page ? `&pageToken=${page}` : ''}`
       )
       const parsed = parseYouTubeSubscriptions(res)
       all.push(...parsed.channels)

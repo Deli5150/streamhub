@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications'
 import { create } from 'zustand'
-import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type SavedItem, type TogetherChannel, type ChannelPlaylist, type MediaPage, type XPost, type XPostDetail, type XTab } from '@shared/types'
+import { PLATFORMS, uniqueChannels, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type SavedItem, type TogetherChannel, type ChannelPlaylist, type MediaPage, type XPost, type XPostDetail, type XTab } from '@shared/types'
 import { kick } from '../../../src/main/providers/kick'
 import { rumble } from '../../../src/main/providers/rumble'
 import { x, xPostDetail, xTimeline } from '../../../src/main/providers/x'
@@ -192,10 +192,10 @@ export async function syncFollows(p: Platform): Promise<void> {
   emit()
   await guarded(p, async () => {
     // A hung request mustn't leave the account "Syncing…" forever (issue #21).
-    const follows = await Promise.race([
+    const follows = uniqueChannels(await Promise.race([
       providers[p].getFollows(),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Sync took too long — try again')), SYNC_TIMEOUT_MS))
-    ])
+    ]))
     store.set('follows', { ...store.get('follows'), [p]: follows })
     store.set('followsSyncedAt', { ...store.get('followsSyncedAt'), [p]: Date.now() })
   }, true)

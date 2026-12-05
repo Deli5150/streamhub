@@ -520,6 +520,12 @@ function PlaybackSection(): React.JSX.Element {
           >
             <Switch checked={settings.bigPictureOnStartup} onChange={(v) => void window.api.updateSettings({ bigPictureOnStartup: v })} label="Open in Big Picture at startup" />
           </Field>
+          <Field
+            label="Open description links in StreamHub"
+            description="Links in a live stream's description open in a panel above the chat, so the stream keeps playing beside them. Turn this off to open them in your browser."
+          >
+            <Switch checked={settings.linksInApp ?? true} onChange={(v) => void window.api.updateSettings({ linksInApp: v })} label="Open description links in StreamHub" />
+          </Field>
         </FieldGroup>
       </div>
     </div>

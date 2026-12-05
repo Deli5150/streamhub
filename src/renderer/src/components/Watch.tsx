@@ -24,7 +24,8 @@ import { XChat } from './XChat'
 import { groupOf } from '../lib/combined'
 import { openPipFor } from './channelMenu'
 import { PLATFORM_META, PlatformOverlayBadge } from './platform'
-import { AboutSection } from './AboutSection'
+import { AboutSection, InAppLinks } from './AboutSection'
+import { LinkPanel } from './LinkPanel'
 import { StreamTogether } from './StreamTogether'
 import { ChannelPage } from './ChannelPage'
 import { savedLive } from '../lib/watchLater'
@@ -65,9 +66,12 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const members = useLiveMembers(channel)
   const [videoKey, setVideoKey] = useState(channel.key)
   const [chatKey, setChatKey] = useState(channel.key)
+  // A link from the stream's description, open in the panel above the chat.
+  const [link, setLink] = useState<string | null>(null)
   useEffect(() => {
     setVideoKey(channel.key)
     setChatKey(channel.key)
+    setLink(null)
     // Opening a stream minimizes the sidebar to its avatar rail for a bigger player.
     useUi.getState().set({ collapsed: true })
   }, [channel.key])
@@ -120,7 +124,7 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   }, [])
   const mini = aboutOpen && playerOut && Boolean(player)
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       {/* Positioned wrapper outside the scroller, so the mini player stays put while the page scrolls. */}
       <div className="relative flex min-w-0 flex-1">
         <div ref={scrollRef} className="flex min-w-0 flex-1 flex-col overflow-y-auto p-2 pr-0">
@@ -182,7 +186,9 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
             }
           />
           <StreamTogether channel={videoChannel} title={videoLive.title} />
-          <AboutSection channel={videoChannel} streamId={videoLive.streamId} open={aboutOpen} onOpenChange={setAboutOpen} />
+          <InAppLinks.Provider value={setLink}>
+            <AboutSection channel={videoChannel} streamId={videoLive.streamId} open={aboutOpen} onOpenChange={setAboutOpen} />
+          </InAppLinks.Provider>
         </div>
       </div>
       {showChat && (
@@ -192,6 +198,8 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
           switcher={members.length >= 2 ? <MemberSwitcher members={members} activeKey={chatChannel.key} onPick={setChatKey} label="Chat" /> : undefined}
         />
       )}
+      {/* In front of the chat, the chat's width to start with; its left edge drags it wider. */}
+      {link && <LinkPanel url={link} onClose={() => setLink(null)} />}
     </div>
   )
 }
@@ -232,7 +240,18 @@ function MemberSwitcher({
   )
 }
 
-export function ChatPanel({ channel, src, switcher }: { channel: Channel; src: string | null; switcher?: React.ReactNode }): React.JSX.Element {
+export function ChatPanel({
+  channel,
+  src,
+  switcher,
+  className = 'w-[340px] shrink-0'
+}: {
+  channel: Channel
+  src: string | null
+  switcher?: React.ReactNode
+  /** Its size where it sits (a column of its own by default). */
+  className?: string
+}): React.JSX.Element {
   const meta = PLATFORM_META[channel.platform]
   const live = useUi((s) => s.app?.live[channel.key])
   // StreamHub's chat box replaces the platform's own, unless you switch back to it.
@@ -241,7 +260,7 @@ export function ChatPanel({ channel, src, switcher }: { channel: Channel; src: s
   useEffect(() => setOwnBox(false), [channel.key])
   const target: ChatTarget = { platform: channel.platform, channelId: channel.id, streamId: live?.streamId, chatId: live?.chatId, channelName: channel.displayName }
   return (
-    <div className="flex w-[340px] shrink-0 flex-col p-2">
+    <div className={`flex flex-col p-2 ${className}`}>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel bg-well ring-1 ring-separator">
         <div className="flex h-9 shrink-0 items-center justify-center gap-1.5 border-b border-separator">
           {switcher ?? (

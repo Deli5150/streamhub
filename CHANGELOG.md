@@ -2,6 +2,17 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.14]
+
+### New
+
+- **Links in a stream's description open inside StreamHub**, in a panel in front of the chat, so the stream keeps playing beside them. Drag the panel's left edge to make it wider or narrower (double-click the edge to reset); it has back, reload, open in your browser and close. Turn it off in Settings → Playback → Open description links in StreamHub to open links in your browser as before.
+
+### Fixed
+
+- **Every YouTube subscription shows up.** YouTube's alphabetical list repeats some channels and skips others between pages, so some subscriptions were missing (a different set each time). StreamHub now reads the list in YouTube's own order, which has them all. Follow lists on every platform also drop repeated channels.
+- Android: reading YouTube subscriptions waits for a slow next batch instead of stopping early.
+
 ## [2.0.1-beta.13]
 
 ### Fixed

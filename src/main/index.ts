@@ -24,7 +24,7 @@ import { xChatMessages, xPostDetail } from './providers/x'
 import { downloadMedia } from './download'
 import { X_TABS, type XTab } from '@shared/types'
 import { chatEmotes, prepareChat, rememberYouTubeEmotes, sendChat } from './chat'
-import { TWITCH_PLAYER_PARTITION } from '@shared/urls'
+import { LINKS_PARTITION, TWITCH_PLAYER_PARTITION } from '@shared/urls'
 import { version } from '../../package.json'
 import { applyNativeTheme, getSettings, onSettingsChange, updateSettings, validateShortcuts } from './settings'
 
@@ -34,7 +34,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 // Kept from the start, for bug reports (see log.ts).
 captureLog()
 
-const ALLOWED_PARTITIONS = new Set([...PLATFORMS.map(partition), TWITCH_PLAYER_PARTITION])
+const ALLOWED_PARTITIONS = new Set([...PLATFORMS.map(partition), TWITCH_PLAYER_PARTITION, LINKS_PARTITION])
 const ICON = path.join(__dirname, '../../resources/icon.png')
 const isMac = process.platform === 'darwin'
 /**

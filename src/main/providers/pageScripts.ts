@@ -261,13 +261,18 @@ export async function youtubeSubscriptions(): Promise<ScrapedYouTubeChannel[] | 
   }
 
   collect()
-  // More subscriptions load as you scroll.
-  for (let stable = 0, i = 0, last = found.size; stable < 4 && i < 150; i++) {
+  // More subscriptions load as you scroll. Done when nothing new has come for a while and the list
+  // has no "loading more" spinner at its end (a slow next batch used to end the read early).
+  const loadingMore = (): boolean => Boolean(document.querySelector('ytd-continuation-item-renderer'))
+  for (let stable = 0, i = 0, last = found.size; i < 300; i++) {
     window.scrollTo(0, document.documentElement.scrollHeight)
     await new Promise((r) => setTimeout(r, 400))
     collect()
     stable = found.size === last ? stable + 1 : 0
     last = found.size
+    if (stable >= 5 && !loadingMore()) break
+    // A spinner that never finishes (a stuck request) doesn't keep the read going for ever.
+    if (stable >= 25) break
   }
   if (found.size === 0 && Date.now() - w.__shStart < 6_000) return null
   return Array.from(found.values())

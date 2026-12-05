@@ -71,6 +71,9 @@ export const TWITCH_PLAYER_PARTITION = 'persist:twitch-player'
  * Partition for a player/page URL: Twitch's video player uses the ad-filtered player session when ad
  * blocking is on; everything else (chat, clips, other platforms) uses the platform's signed-in one.
  */
+/** The session for pages opened from links in a stream's description (LinkPanel): no platform's sign-in. */
+export const LINKS_PARTITION = 'persist:links'
+
 export function partitionFor(platform: Platform, url: string, blockTwitchAds: boolean): string {
   if (platform === 'twitch' && blockTwitchAds && url.startsWith('https://player.twitch.tv/')) return TWITCH_PLAYER_PARTITION
   return `persist:${platform}`

@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { ChevronDownIcon, ExternalLinkIcon } from 'lucide-react'
 import type { AboutPanel, Channel, ChannelAbout } from '@shared/types'
+import { useUi } from '../store'
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'done'; about: ChannelAbout }
 
@@ -129,8 +130,17 @@ function Panel({ panel }: { panel: AboutPanel }): React.JSX.Element {
   )
 }
 
-/** A link that opens in the system browser (the app itself never navigates away). */
+/**
+ * Opens a link inside StreamHub, where a screen offers that (a live stream: a panel above its chat,
+ * LinkPanel). Without one, or with Settings → Playback → "Open description links in StreamHub" off,
+ * links open in the browser.
+ */
+export const InAppLinks = createContext<((url: string) => void) | null>(null)
+
+/** A link that opens in the system browser, or in StreamHub's link panel (InAppLinks); the app itself never navigates away. */
 function ExternalLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }): React.JSX.Element {
+  const openInApp = useContext(InAppLinks)
+  const inApp = useUi((s) => s.app?.settings.linksInApp ?? true)
   return (
     <a
       href={href}
@@ -138,7 +148,8 @@ function ExternalLink({ href, className, children }: { href: string; className?:
       className={className}
       onClick={(e) => {
         e.preventDefault()
-        window.api.openExternal(href)
+        if (openInApp && inApp) openInApp(href)
+        else window.api.openExternal(href)
       }}
     >
       {children}

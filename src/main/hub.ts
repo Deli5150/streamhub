@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, shell } from 'electron'
-import { PLATFORMS, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type TogetherChannel, type LiveInfo, type MediaCategory, type MediaItem, type PhoneSignIn, type Platform, type ChannelPlaylist, type MediaPage, type XPost, type XTab } from '@shared/types'
+import { PLATFORMS, uniqueChannels, type AppState, type Channel, type ChannelAbout, type ChannelPageData, type TogetherChannel, type LiveInfo, type MediaCategory, type MediaItem, type PhoneSignIn, type Platform, type ChannelPlaylist, type MediaPage, type XPost, type XTab } from '@shared/types'
 import { channelPageUrl } from '@shared/urls'
 import { setTrayLiveCount } from './menubar'
 import { getSettings, SHORTCUT_DEFAULTS } from './settings'
@@ -226,7 +226,7 @@ export async function syncFollows(p: Platform): Promise<void> {
   emit()
   const started = Date.now()
   const ok = await guarded(p, async () => {
-    const follows = await providers[p].getFollows()
+    const follows = uniqueChannels(await providers[p].getFollows())
     store.set('follows', { ...store.get('follows'), [p]: follows })
     store.set('followsSyncedAt', { ...store.get('followsSyncedAt'), [p]: Date.now() })
     console.log(`[${p}] synced ${follows.length} follows in ${((Date.now() - started) / 1000).toFixed(1)}s`)

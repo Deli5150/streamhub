@@ -325,6 +325,11 @@ export interface Settings {
   appIcon?: string
   /** Holiday icons switch on by themselves on their dates (on unless turned off). */
   holidayIcons?: boolean
+  /**
+   * Desktop: links in a live stream's description open in a panel above the chat rather than in the
+   * browser (on unless turned off).
+   */
+  linksInApp?: boolean
 }
 
 /** Sync with Google (main/sync.ts). */
@@ -390,6 +395,12 @@ export interface AppState {
 }
 
 export const channelKey = (platform: Platform, id: string): string => `${platform}:${id}`
+
+/** A follow list with each channel once (the first time it appears), however the platform paged it. */
+export function uniqueChannels(channels: Channel[]): Channel[] {
+  const seen = new Set<string>()
+  return channels.filter((c) => !seen.has(c.key) && Boolean(seen.add(c.key)))
+}
 
 export interface Api {
   getState(): Promise<AppState>
