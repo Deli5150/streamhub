@@ -90,6 +90,22 @@ interface YouTubePlayerResponse {
   microformat?: { playerMicroformatRenderer?: { liveBroadcastDetails?: { isLiveNow?: boolean; startTimestamp?: string } } }
 }
 
+/** The YouTube channel of the Google account connected under Accounts (looked up once per sign-in). */
+let accountChannel: Promise<{ id: string; title?: string; handle?: string } | null> | null = null
+export function youtubeAccountChannel(): Promise<{ id: string; title?: string; handle?: string } | null> {
+  accountChannel ??= googleGet<{ items?: Array<{ id?: string; snippet?: { title?: string; customUrl?: string } }> }>(`${API}/channels?part=snippet&mine=true`).then(
+    (r) => {
+      const c = r.items?.[0]
+      return c?.id ? { id: c.id, title: c.snippet?.title, handle: c.snippet?.customUrl ? `@${c.snippet.customUrl.replace(/^@/, '')}` : undefined } : null
+    },
+    (e: unknown) => {
+      accountChannel = null
+      throw e
+    }
+  )
+  return accountChannel
+}
+
 export const youtube: Provider = {
   platform: 'youtube',
   liveIntervalMs: 2 * 60_000,
@@ -97,12 +113,14 @@ export const youtube: Provider = {
   username: () => (googleSignedIn() ? store.get('usernames').youtube || 'Signed in' : undefined),
 
   async login() {
+    accountChannel = null
     await googleSignIn()
     const me = await googleGet<{ items?: Array<{ snippet?: { title?: string } }> }>(`${API}/channels?part=snippet&mine=true`).catch(() => null)
     store.set('usernames', { ...store.get('usernames'), youtube: me?.items?.[0]?.snippet?.title || 'Signed in' })
   },
 
   async logout() {
+    accountChannel = null
     const { youtube: _, ...rest } = store.get('usernames')
     store.set('usernames', rest)
     await googleSignOut()

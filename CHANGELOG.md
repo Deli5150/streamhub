@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.15]
+
+### Fixed
+
+- **YouTube chat signs in on the computer, as your YouTube account.** Since 2.0.1-beta.13 the desktop's YouTube chat was left signed out (its sign-in used to come from another device through Sync). When it's signed out, the YouTube card under Accounts says so and has **Reconnect chat** beside Sync following, and the chat shows the same button. It has to be the same account as YouTube under Accounts: another account is signed back out, and StreamHub says which one to use. StreamHub keeps the chat's sign-in renewed in the background, and disconnecting YouTube signs the chat out too.
+
 ## [2.0.1-beta.14]
 
 ### New

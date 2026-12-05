@@ -14,7 +14,9 @@ const HOME: Partial<Record<Platform, string>> = {
   twitch: 'https://www.twitch.tv/',
   kick: 'https://kick.com/',
   rumble: 'https://rumble.com/',
-  x: 'https://x.com/home'
+  x: 'https://x.com/home',
+  // YouTube's chat sign-in (youtube.com on this computer, youtubeWeb.ts): the site renews it on visits.
+  youtube: 'https://www.youtube.com/'
 }
 const KEEPALIVE_MS = 12 * 60 * 60_000
 const FIRST_KEEPALIVE_MS = 60_000

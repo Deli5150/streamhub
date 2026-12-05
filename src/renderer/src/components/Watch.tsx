@@ -3,6 +3,7 @@ import {
   ArrowUpIcon,
   BellIcon,
   BellOffIcon,
+  Loader2Icon,
   ClockIcon,
   ExternalLinkIcon,
   LayoutGridIcon,
@@ -256,6 +257,8 @@ export function ChatPanel({
   const live = useUi((s) => s.app?.live[channel.key])
   // StreamHub's chat box replaces the platform's own, unless you switch back to it.
   const [ownBox, setOwnBox] = useState(false)
+  // Bumped to reload the chat page (after signing YouTube's chat in).
+  const [reloads, setReloads] = useState(0)
   const page = useRef<PageHandle | null>(null)
   useEffect(() => setOwnBox(false), [channel.key])
   const target: ChatTarget = { platform: channel.platform, channelId: channel.id, streamId: live?.streamId, chatId: live?.chatId, channelName: channel.displayName }
@@ -277,8 +280,9 @@ export function ChatPanel({
           </>
         ) : src ? (
           <>
+            {channel.platform === 'youtube' && <YouTubeChatSignIn onSignedIn={() => setReloads((n) => n + 1)} />}
             <WebView
-              key={`${src}${ownBox ? '#own' : ''}`}
+              key={`${src}${ownBox ? '#own' : ''}#${reloads}`}
               platform={channel.platform}
               src={src}
               css={ownBox ? undefined : CHAT_INPUT_HIDDEN_CSS}
@@ -378,6 +382,41 @@ function ChannelInfo({
           <ExternalLinkIcon className="size-3.5" />
         </Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * YouTube's chat page only knows youtube.com's sign-in on this computer, not the Google sign-in under
+ * Accounts. While it's signed out (or was another account), this says so and reconnects it with the
+ * same account (main/youtubeWeb.ts).
+ */
+function YouTubeChatSignIn({ onSignedIn }: { onSignedIn(): void }): React.JSX.Element | null {
+  const account = useUi((s) => s.app?.accounts.find((a) => a.platform === 'youtube'))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!account?.connected || account.chatSignedIn !== false) return null
+  const reconnect = async (): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    const r = await window.api.signInYouTubeChat().catch((e: Error) => ({ signedIn: false, error: e.message }))
+    setBusy(false)
+    if (r.signedIn) onSignedIn()
+    else if (r.error) setError(r.error)
+  }
+  const why = error ?? account.chatError
+  return (
+    <div className="flex shrink-0 flex-col gap-1.5 border-b border-separator px-3 py-2">
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-small text-secondary">
+          Chat isn't signed in{account.username && account.username !== 'Signed in' ? ` as ${account.username}` : ''} on this computer.
+        </p>
+        <Button variant="accent" onClick={() => void reconnect()} disabled={busy}>
+          {busy ? <Loader2Icon className="size-3.5 animate-spin" /> : null}
+          {busy ? 'Signing in…' : 'Reconnect chat'}
+        </Button>
+      </div>
+      {why && <p className="text-small text-support-red">{why}</p>}
     </div>
   )
 }

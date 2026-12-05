@@ -17,6 +17,7 @@ import { twitch } from './providers/twitch'
 import type { Provider } from './providers/types'
 import { youtube } from './providers/youtube'
 import { x, xTimeline } from './providers/x'
+import { recheckYouTubeChat, signOutYouTubeWeb, watchYouTubeWeb, youtubeChatStatus } from './youtubeWeb'
 
 const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
@@ -81,7 +82,8 @@ export function state(): AppState {
       platform: p,
       connected: providers[p].isConnected(),
       username: providers[p].username(),
-      error: expired.has(p) ? EXPIRED : errors[p]
+      error: expired.has(p) ? EXPIRED : errors[p],
+      ...(p === 'youtube' && providers.youtube.isConnected() ? { chatSignedIn: youtubeChatStatus().signedIn, chatError: youtubeChatStatus().error } : {})
     }))
   }
 }
@@ -259,6 +261,7 @@ const followsStale = (p: Platform): boolean => {
 const loadPage: LoadPage = (ch, opts) => providers[ch.platform].getChannelPage(ch, opts)
 
 export function start(window: BrowserWindow): void {
+  watchYouTubeWeb(emit)
   win = window
   if (timer) return void emit()
   startPreloading(channels, (p) => providers[p].isConnected(), loadPage)
@@ -295,6 +298,8 @@ export const actions = {
     // the sign-in window closes before the user can sign in again. (YouTube signs in with Google OAuth.)
     if (expired.has(p) && p !== 'youtube') await sessionFor(p).clearStorageData().catch(() => undefined)
     await providers[p].login()
+    // Another Google account under Accounts: chat has to match it.
+    if (p === 'youtube') await recheckYouTubeChat()
     delete errors[p]
     expired.delete(p)
     delete syncFailures[p]
@@ -304,6 +309,8 @@ export const actions = {
 
   async logout(p: Platform) {
     await providers[p].logout()
+    // YouTube's chat sign-in goes with it.
+    if (p === 'youtube') await signOutYouTubeWeb()
     store.set('follows', { ...store.get('follows'), [p]: [] })
     const { [p]: _, ...synced } = store.get('followsSyncedAt')
     store.set('followsSyncedAt', synced)
@@ -314,7 +321,7 @@ export const actions = {
   },
 
   async refresh() {
-    await Promise.all(PLATFORMS.map((p) => syncFollows(p)))
+    await Promise.all([...PLATFORMS.map((p) => syncFollows(p)), recheckYouTubeChat()])
   },
 
   /** Saved copy straight away when there is one (see channelPages.ts); `fresh` waits for the site. */

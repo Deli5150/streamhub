@@ -178,6 +178,14 @@ export interface AccountInfo {
   connected: boolean
   username?: string
   error?: string
+  /**
+   * Desktop, YouTube: youtube.com is signed in on this computer, as the account above, which YouTube's
+   * chat page needs (the Google sign-in under Accounts doesn't reach it). Missing on other platforms
+   * and on phones.
+   */
+  chatSignedIn?: boolean
+  /** Desktop, YouTube: why chat isn't signed in (it was another account than the one above). */
+  chatError?: string
 }
 
 /** Whose chat a message goes to: the channel (login, slug or id) and, for YouTube and Rumble, the stream's chat. */
@@ -405,6 +413,11 @@ export function uniqueChannels(channels: Channel[]): Channel[] {
 export interface Api {
   getState(): Promise<AppState>
   login(p: Platform): Promise<void>
+  /**
+   * Desktop: signs YouTube's chat (youtube.com) in on this computer, in a sign-in window, as the
+   * account under Accounts. `error`: it was another account (signed back out).
+   */
+  signInYouTubeChat(): Promise<{ signedIn: boolean; error?: string }>
   logout(p: Platform): Promise<void>
   refresh(): Promise<void>
   getChannelPage(key: string): Promise<ChannelPageData>
