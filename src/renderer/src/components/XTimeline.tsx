@@ -522,8 +522,8 @@ export function XMediaViewer({ items, index, onIndex, onClose }: { items: Viewer
   const panelId = stack[stack.length - 1] ?? it.postId
   return (
     <div role="presentation" onClick={onClose} className="no-drag fixed inset-0 z-50 flex bg-black/85 backdrop-blur-xl">
-      <div className="relative flex min-w-0 flex-1 items-center justify-center p-10">
-        <div onClick={(e) => e.stopPropagation()} className="flex max-h-full max-w-full items-center justify-center">
+      <div className="relative flex min-w-0 flex-1 items-center justify-center px-16 py-10">
+        <div onClick={(e) => e.stopPropagation()} className="group relative flex max-h-full max-w-full items-center justify-center">
           {it.media.type === 'photo' ? (
             <img src={sized(it.media.url, 'large')} alt="" className="max-h-[calc(100vh-80px)] max-w-full rounded-lg object-contain shadow-2xl" />
           ) : (
@@ -539,14 +539,22 @@ export function XMediaViewer({ items, index, onIndex, onClose }: { items: Viewer
               className="max-h-[calc(100vh-80px)] max-w-full rounded-lg bg-black shadow-2xl"
             />
           )}
+          {/* Replies and ⋯ down the right side of the photo or video, as the other platforms' player has
+              its buttons (shown while the pointer is over it, or while the replies are open). */}
+          <div
+            className={`absolute top-1/2 right-3 z-10 flex -translate-y-1/2 flex-col gap-2 transition-opacity duration-200 ${
+              replies ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+            }`}
+          >
+            <button type="button" onClick={() => setReplies((r) => !r)} title={replies ? 'Hide replies' : 'Show replies'} aria-pressed={replies} className={`${round} ${replies ? 'bg-white/25' : ''}`}>
+              <MessageCircleIcon className="size-4 text-white" />
+            </button>
+            <button type="button" onClick={openMenu} title="More" className={round}>
+              <MoreHorizontalIcon className="size-4 text-white" />
+            </button>
+          </div>
         </div>
-        <div className="absolute top-4 right-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
-          <button type="button" onClick={() => setReplies((r) => !r)} title={replies ? 'Hide replies' : 'Show replies'} aria-pressed={replies} className={`${round} ${replies ? 'bg-white/25' : ''}`}>
-            <MessageCircleIcon className="size-4 text-white" />
-          </button>
-          <button type="button" onClick={openMenu} title="More" className={round}>
-            <MoreHorizontalIcon className="size-4 text-white" />
-          </button>
+        <div className="absolute top-4 right-4" onClick={(e) => e.stopPropagation()}>
           <button type="button" onClick={onClose} title="Close (Esc)" className={round}>
             <XIcon className="size-4 text-white" />
           </button>

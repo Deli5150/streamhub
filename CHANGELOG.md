@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.11]
+
+### Changed
+
+- Desktop: on X photos and videos, the Replies and ⋯ buttons sit down the right side of the photo or video (shown while the pointer is over it), like the buttons on other platforms' videos; Close stays in the top corner.
+
 ## [2.0.1-beta.10]
 
 ### New
