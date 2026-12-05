@@ -150,6 +150,30 @@ describe('logins', () => {
     expect(JSON.stringify(cloud.doc.logins)).toBe(before)
     expect(desktop.jar.kick?.[0].value).toBe('token-2')
   })
+
+  it("keeps YouTube's Google sign-in on the device that made it, and drops old copies from the cloud", async () => {
+    const google = (value: string): SyncCookie[] => [{ name: '__Secure-1PSIDTS', value, domain: '.google.com', path: '/', secure: true, httpOnly: true }]
+    const cloud = { doc: emptyDoc() }
+    // A copy uploaded by an older version.
+    cloud.doc.logins.entries.youtube = { at: 50, cookies: google('phone-1') }
+    const phone = fakeDevice(cloud, { youtube: 'me', twitch: 'me' }, { youtube: google('phone-1'), twitch: cookie('t') })
+    const desktop = fakeDevice(cloud, {}, { youtube: google('desktop-1') })
+
+    await syncOnce(phone.device)
+    expect(cloud.doc.logins.entries.youtube).toBeUndefined()
+    expect(cloud.doc.logins.entries.twitch?.cookies?.[0].value).toBe('t')
+
+    await syncOnce(desktop.device)
+    expect(desktop.jar.youtube?.[0].value).toBe('desktop-1')
+    expect(desktop.jar.twitch?.[0].value).toBe('t')
+
+    // Renewed on the phone: it stays there.
+    phone.jar.youtube = google('phone-2')
+    await syncOnce(phone.device)
+    await syncOnce(desktop.device)
+    expect(cloud.doc.logins.entries.youtube).toBeUndefined()
+    expect(desktop.jar.youtube?.[0].value).toBe('desktop-1')
+  })
 })
 
 describe('imported YouTube playlists', () => {

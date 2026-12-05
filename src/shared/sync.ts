@@ -199,6 +199,15 @@ export const LOGIN_DOMAINS: Record<Platform, string[]> = {
   x: ['x.com', 'twitter.com']
 }
 
+/**
+ * Platforms whose sign-in Sync carries between devices. Not YouTube: its website sign-in is a Google
+ * session, which Google binds to the one device it was made on. Each device renews its copy on its
+ * own, so a copy shared between devices soon has cookies Google never issued together, and YouTube
+ * (its chat, first) answers "there's a problem with your cookies" or signs the session out. Each
+ * device signs in to YouTube itself.
+ */
+export const SYNCED_LOGINS: readonly Platform[] = PLATFORMS.filter((p) => p !== 'youtube')
+
 /** Cookie names that carry a sign-in (not the anti-forgery tokens, which change on every request). */
 const SIGN_IN_COOKIE = /auth|token|sess|login|sid|remember|persist|^u_s$|^a_s$/i
 const NOT_SIGN_IN_COOKIE = /xsrf|csrf/i
@@ -237,8 +246,10 @@ export function mergeLogins(
   signedIn: (p: Platform) => boolean
 ): { entries: SyncDoc['logins']['entries']; apply: Platform[] } {
   const entries = { ...remote }
+  // Copies uploaded before YouTube stopped syncing are dropped from the cloud.
+  for (const p of PLATFORMS) if (!SYNCED_LOGINS.includes(p)) delete entries[p]
   const apply: Platform[] = []
-  for (const p of PLATFORMS) {
+  for (const p of SYNCED_LOGINS) {
     const mine = local[p]
     const theirs = remote[p]
     if (mine && (!theirs || mine.at > theirs.at)) entries[p] = mine
@@ -309,7 +320,7 @@ export async function syncOnce(device: SyncDevice): Promise<void> {
   // here that the cloud has nothing for yet (so turning sync on brings your sign-ins along).
   const names = device.usernames()
   const mine: Partial<Record<Platform, LoginEntry>> = {}
-  for (const p of PLATFORMS) {
+  for (const p of SYNCED_LOGINS) {
     const theirs = remote.logins.entries[p]
     let at = meta.loginAt[p] ?? 0
     if (!theirs && !at && names[p]) at = meta.loginAt[p] = Date.now()
@@ -328,7 +339,7 @@ export async function syncOnce(device: SyncDevice): Promise<void> {
   // Renewed sign-ins. Devices signed in with the same sign-in share its cookies; when a site renews
   // them on one device, that device sends the new ones up and the others take them, so no device
   // keeps an outdated copy that the site has stopped accepting.
-  for (const p of PLATFORMS) {
+  for (const p of SYNCED_LOGINS) {
     const entry = merged.logins.entries[p]
     if (!entry?.cookies || !names[p] || meta.loginAt[p] !== entry.at) continue
     const here = await device.cookies(p)
@@ -380,7 +391,7 @@ export function noteStoreChange(
     const a = (prev ?? {}) as Partial<Record<Platform, string>>
     const b = (next ?? {}) as Partial<Record<Platform, string>>
     let changed = false
-    for (const p of PLATFORMS) {
+    for (const p of SYNCED_LOGINS) {
       if (Boolean(a[p]) !== Boolean(b[p])) {
         meta.loginAt[p] = now
         changed = true

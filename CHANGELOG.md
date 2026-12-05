@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.13]
+
+### Fixed
+
+- YouTube chat no longer reports a problem with your cookies. Sync with Google stopped carrying the YouTube website sign-in between devices (Google ties it to the device it was made on, and sharing it mixed up the cookies); each device keeps its own. On a computer whose copy came through Sync it's cleared once, so YouTube chat signs in afresh there; YouTube under Accounts stays connected.
+
 ## [2.0.1-beta.12]
 
 ### Changed

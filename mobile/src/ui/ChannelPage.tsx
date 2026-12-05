@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { Stack, router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { PLATFORM_LABEL, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type XPost, type XTab } from '@shared/types'
+import { isXBirthdayError, PLATFORM_LABEL, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type XPost, type XTab } from '@shared/types'
 import { channelPageUrl } from '@shared/urls'
 import { useChannelBrowse } from '../../../src/renderer/src/lib/channelBrowse'
 import { groupOf } from '../../../src/renderer/src/lib/combined'
@@ -22,7 +22,7 @@ import { Player, type PlayerHandle } from './Player'
 import { FloatingButton, HomeButton, VideoNav } from './HomeButton'
 import { CastButton } from './CastButton'
 import { ShortsViewer } from './ShortsViewer'
-import { XPhotoCell, XPhotoOverlay, XPostCard, XPostScreen, XRepliesSheet, photoTiles, postKey, showMediaMenu, useXTimeline, type XMediaItem, type XPhotoTile } from './XPosts'
+import { XBirthdayNotice, XPhotoCell, XPhotoOverlay, XPostCard, XPostScreen, XRepliesSheet, photoTiles, postKey, showMediaMenu, useXTimeline, type XMediaItem, type XPhotoTile } from './XPosts'
 import { PLATFORM_COLOR, displayFont, errorMessage, useColors } from './theme'
 
 // A channel's page (the desktop's ChannelPage): banner, past streams / uploads / clips in tabs, and
@@ -477,6 +477,8 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
             xTab ? (
               !xt.posts && !xt.error ? (
                 <ActivityIndicator style={{ margin: 32 }} color={c.fg3} />
+              ) : isXBirthdayError(xt.error) ? (
+                <XBirthdayNotice />
               ) : (
                 <Text style={{ color: c.fg3, textAlign: 'center', margin: 32 }}>{xt.error ?? `No ${xTab} on this account.`}</Text>
               )
@@ -495,6 +497,8 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
               )
             ) : !page && !error ? (
               <ActivityIndicator style={{ margin: 32 }} color={c.fg3} />
+            ) : error && !page && isXBirthdayError(error) ? (
+              <XBirthdayNotice />
             ) : error && !page ? (
               <EmptyState icon="cloud-offline-outline" title="Couldn’t load this channel" text={error} />
             ) : (

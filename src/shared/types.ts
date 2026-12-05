@@ -204,6 +204,16 @@ export interface XMedia {
   durationMs?: number
 }
 
+/**
+ * The error X profiles fail with when X holds them back because the signed-in X account has no
+ * birthday (X's error 409, "BirthdateRequired"). Screens check for it with isXBirthdayError and show
+ * a notice with a link to X_BIRTHDAY_URL instead of an empty page.
+ */
+export const X_BIRTHDAY_ERROR = 'X is holding back posts until your X account has a birthday'
+/** Where a birthday is added on x.com: Edit profile, which has the Birth date field. */
+export const X_BIRTHDAY_URL = 'https://x.com/settings/profile'
+export const isXBirthdayError = (message: string | null | undefined): boolean => Boolean(message?.includes(X_BIRTHDAY_ERROR))
+
 /** A post on an X profile (its Posts, Replies, Reposts and Photos tabs). */
 export interface XPost {
   id: string

@@ -1,4 +1,4 @@
-import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type MediaItem, type XChatMessage, type XPost, type XPostDetail, type XTab } from '@shared/types'
+import { channelKey, X_BIRTHDAY_ERROR, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type MediaItem, type XChatMessage, type XPost, type XPostDetail, type XTab } from '@shared/types'
 import { AuthError, browserUserAgent, getJson, getText, mapLimit, request, sessionFor, streamLines } from '../net'
 import { store } from '../store'
 import { parseFleetline, parseXBroadcasts, parseXChat, parseXOperations, parseXPostDetail, parseXTimeline, type FleetVideo, type XOperation } from './parsers'
@@ -238,17 +238,31 @@ async function graphql<T>(name: string, variables: Record<string, unknown>, retr
   const op = (await loadOperations())[name]
   if (!op) throw new Error(`x: ${name} isn't available`)
   const on = (keys: string[]): string => encodeURIComponent(JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
+  let res: T
   try {
-    return await xApi<T>(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
+    res = await xApi<T>(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
   } catch (e) {
     const message = (e as Error).message
     if (/HTTP 429/.test(message)) throw new Error('X is limiting how often StreamHub can read profiles. Try again in a few minutes.')
+    if (/HTTP 409/.test(message)) throw new Error(X_BIRTHDAY_ERROR)
     // An old query id (x.com updated while StreamHub ran): read the new ones and try once more.
     if (retried || e instanceof AuthError || !/HTTP (400|404)/.test(message)) throw e
     operations = null
     return graphql<T>(name, variables, true)
   }
+  if (needsBirthday((res as { errors?: XError[] }).errors)) throw new Error(X_BIRTHDAY_ERROR)
+  return res
 }
+
+interface XError {
+  code?: number
+  message?: string
+  extensions?: { code?: number }
+}
+
+/** X's error 409 ("BirthdateRequired"): the signed-in account has no birthday, so X holds content back. */
+const needsBirthday = (errors: XError[] | undefined): boolean =>
+  Boolean(errors?.some((e) => e.code === 409 || e.extensions?.code === 409 || /birth ?date|birthday/i.test(e.message ?? '')))
 
 /** A page of a profile timeline: the raw GraphQL answer. */
 async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId: string, cursor?: string): Promise<unknown> {
@@ -265,27 +279,29 @@ async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId
   return res
 }
 
-/** An account's banner (the wide image across the top of its profile), kept for the run. */
-const banners = new Map<string, Promise<string | undefined>>()
-function bannerFor(userId: string): Promise<string | undefined> {
-  let hit = banners.get(userId)
+/** An account's banner (the wide image across the top of its profile) and how many posts it has, kept for the run. */
+const profiles = new Map<string, Promise<{ banner?: string; posts?: number }>>()
+function profileFor(userId: string): Promise<{ banner?: string; posts?: number }> {
+  let hit = profiles.get(userId)
   if (!hit) {
-    hit = graphql<{ data?: { user?: { result?: { banner?: { image_url?: string }; legacy?: { profile_banner_url?: string } } } } }>(OTHER_OPS.user, {
+    hit = graphql<{ data?: { user?: { result?: { banner?: { image_url?: string }; legacy?: { profile_banner_url?: string; statuses_count?: number } } } } }>(OTHER_OPS.user, {
       userId,
       withSafetyModeUserFields: true
     })
       .then((r) => {
-        const url = r.data?.user?.result?.banner?.image_url || r.data?.user?.result?.legacy?.profile_banner_url
-        return url ? `${url}/1500x500` : undefined
+        const user = r.data?.user?.result
+        const url = user?.banner?.image_url || user?.legacy?.profile_banner_url
+        return { banner: url ? `${url}/1500x500` : undefined, posts: user?.legacy?.statuses_count }
       })
       .catch(() => {
-        banners.delete(userId)
-        return undefined
+        profiles.delete(userId)
+        return {}
       })
-    banners.set(userId, hit)
+    profiles.set(userId, hit)
   }
   return hit
 }
+const bannerFor = (userId: string): Promise<string | undefined> => profileFor(userId).then((p) => p.banner)
 
 /**
  * A post with its replies, as x.com's post page shows it: the posts it answers (oldest first), the
@@ -345,7 +361,22 @@ async function videoPosts(userId: string, cursor?: string): Promise<{ items: Med
 
 /** A page of a profile's posts, replies, reposts or photos. */
 export async function xTimeline(userId: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }> {
-  return parseXTimeline(await timeline(TIMELINES[tab], userId, cursor), { threads: tab === 'replies' })
+  const page = parseXTimeline(await timeline(TIMELINES[tab], userId, cursor), { threads: tab === 'replies' })
+  if (!cursor && tab === 'posts' && !page.posts.length && (await withheld(userId))) throw new Error(X_BIRTHDAY_ERROR)
+  return page
+}
+
+/**
+ * Whether X is holding back an account's posts: its first pages of posts, replies and reposts are all
+ * empty though its profile counts posts. X does this, without an error, when the signed-in account
+ * has no birthday. (An account with only replies or reposts has them in those tabs.)
+ */
+async function withheld(userId: string): Promise<boolean> {
+  if (!((await profileFor(userId)).posts ?? 0)) return false
+  const [replies, reposts] = await Promise.all(
+    (['replies', 'reposts'] as const).map((t) => timeline(TIMELINES[t], userId).then((r) => parseXTimeline(r, { threads: t === 'replies' }).posts.length, () => 1))
+  )
+  return replies === 0 && reposts === 0
 }
 
 /** The @handle of a followed account, when known (for links to its profile). */

@@ -51,7 +51,7 @@ describe('starting multi-view from a stream', () => {
     const { useUi } = await import('../src/renderer/src/store')
     const ui = (): ReturnType<typeof useUi.getState> => useUi.getState()
     const live = { 'twitch:a': {}, 'kick:b': {}, 'youtube:c': {} } as never
-    ui().set({ multi: [], app: { live } as never })
+    useUi.setState({ multi: [], app: { live } as never })
 
     ui().go({ kind: 'watch', key: 'twitch:a' })
     ui().addToMulti('kick:b')
@@ -64,7 +64,7 @@ describe('starting multi-view from a stream', () => {
     expect(ui().multi).toEqual(['twitch:a', 'kick:b'])
 
     // Not watching anything live: just the chosen stream.
-    ui().set({ multi: [] })
+    useUi.setState({ multi: [] })
     ui().go({ kind: 'home' })
     ui().addToMulti('kick:b')
     expect(ui().multi).toEqual(['kick:b'])

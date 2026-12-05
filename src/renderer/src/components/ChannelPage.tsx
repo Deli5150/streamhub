@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpDownIcon, BookmarkCheckIcon, BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, ExternalLinkIcon, ListPlusIcon, ListVideoIcon, ListXIcon, Loader2Icon, PictureInPicture2Icon, PlayIcon, RadioIcon, UsersIcon, XIcon } from 'lucide-react'
-import { X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type XTab } from '@shared/types'
+import { isXBirthdayError, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type XTab } from '@shared/types'
 import { channelPageUrl, shortEmbedUrl } from '@shared/urls'
 import { useChannelBrowse, type ChannelBrowse } from '../lib/channelBrowse'
 import { groupOf } from '../lib/combined'
@@ -18,7 +18,7 @@ import { SaveForLaterButton } from './SaveForLater'
 import { CastButton, CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
 import { FollowButton } from './FollowButton'
-import { XMediaViewer, XTimeline } from './XTimeline'
+import { XBirthdayNotice, XMediaViewer, XTimeline } from './XTimeline'
 import { Button, EmptyState, SearchInput, useContextMenu } from './ui'
 import { WebView } from './WebView'
 
@@ -382,6 +382,8 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
 
         {xTab ? (
           <XTimeline key={xTab} channelKey={channel.key} tab={xTab} emptyText={`No ${xTab} on this account.`} />
+        ) : error && !page && isXBirthdayError(error) ? (
+          <XBirthdayNotice />
         ) : error && !page ? (
           <EmptyState icon={<RadioIcon className="size-8 text-tertiary" />} title="Couldn't load this channel" description={error}>
             <Button onClick={() => window.api.openExternal(channelPageUrl(channel))}>Open on {meta.label}</Button>

@@ -5,9 +5,9 @@ import * as Clipboard from 'expo-clipboard'
 import { cacheDirectory, deleteAsync, downloadAsync } from 'expo-file-system/legacy'
 import { requestPermissionsAsync, saveToLibraryAsync } from 'expo-media-library/legacy'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { XMedia, XPost, XPostDetail, XTab } from '@shared/types'
+import { X_BIRTHDAY_URL, type XMedia, type XPost, type XPostDetail, type XTab } from '@shared/types'
 import { actions } from '../lib/hub'
-import { Avatar } from './components'
+import { Avatar, Button, EmptyState } from './components'
 import { Icon } from './Icon'
 import { showMenu } from './Menu'
 import { errorMessage, formatViewers, useColors } from './theme'
@@ -592,3 +592,15 @@ const styles = StyleSheet.create({
   actionButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, minWidth: 38, paddingHorizontal: 12, borderRadius: 19, justifyContent: 'center' },
   cornerActions: { position: 'absolute', right: 16 }
 })
+
+/** Why an X profile is empty when X holds it back: the signed-in X account has no birthday. */
+export function XBirthdayNotice(): React.JSX.Element {
+  return (
+    <EmptyState
+      icon="calendar-outline"
+      title="Add your birthday on X to see this"
+      text="X doesn’t show profiles’ posts to accounts without a birthday. Add yours in your X profile (Edit profile → Birth date), then come back and reload this page."
+      action={<Button title="Add birthday on X" variant="accent" onPress={() => void Linking.openURL(X_BIRTHDAY_URL)} />}
+    />
+  )
+}

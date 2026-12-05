@@ -218,8 +218,26 @@ export function startSync(update: () => void, refollow: (p: Platform) => void): 
     }
   })
 
-  void syncNow()
+  void forgetSyncedYouTube().finally(() => void syncNow())
   setInterval(() => void syncNow(), PERIOD_MS)
+}
+
+/**
+ * YouTube's website sign-in no longer syncs (SYNCED_LOGINS). Where it went through Sync, this
+ * computer may hold a copy shared with another device, or a mix of two devices' cookies, which
+ * YouTube's chat rejects ("a problem with your cookies"). Once: clear it, so chat signs in afresh
+ * on this computer alone. YouTube under Accounts is a separate Google sign-in and stays connected.
+ */
+async function forgetSyncedYouTube(): Promise<void> {
+  const meta = store.get('syncMeta')
+  if (meta.loginAt.youtube === undefined && meta.cookiesAt?.youtube === undefined && meta.cookieSig?.youtube === undefined) return
+  await clearCookies('youtube')
+  await sessionFor('youtube').cookies.flushStore().catch(() => undefined)
+  const { youtube: _a, ...loginAt } = meta.loginAt
+  const { youtube: _b, ...cookiesAt } = meta.cookiesAt ?? {}
+  const { youtube: _c, ...cookieSig } = meta.cookieSig ?? {}
+  quietly(() => store.set('syncMeta', { ...meta, loginAt, cookiesAt, cookieSig }))
+  console.log('[sync] cleared the YouTube website sign-in that came through Sync; YouTube chat signs in again on this computer')
 }
 
 /** The window came back: sync if it's been a minute. */

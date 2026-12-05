@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowLeftIcon,
   BarChart2Icon,
+  CakeIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
@@ -15,11 +16,11 @@ import {
   Repeat2Icon,
   XIcon
 } from 'lucide-react'
-import type { XMedia, XPost, XPostDetail, XTab } from '@shared/types'
+import { isXBirthdayError, X_BIRTHDAY_URL, type XMedia, type XPost, type XPostDetail, type XTab } from '@shared/types'
 import { errorMessage, formatViewers, useUi } from '../store'
 import { linkify } from './AboutSection'
 import { ChannelAvatar } from './ChannelAvatar'
-import { Button, useContextMenu } from './ui'
+import { Button, EmptyState, useContextMenu } from './ui'
 
 /**
  * An X profile's Posts, Replies, Reposts or Photos tab (ChannelPage), read a page at a time from
@@ -76,7 +77,7 @@ export function XTimeline({ channelKey, tab, emptyText }: { channelKey: string; 
   const openMedia = useCallback((items: ViewerItem[], index: number) => setViewing({ items, index }), [])
   const viewer = viewing && <XMediaViewer items={viewing.items} index={viewing.index} onIndex={(index) => setViewing({ ...viewing, index })} onClose={() => setViewing(null)} />
 
-  if (error && !posts) return <p className="py-8 text-center text-regular text-tertiary">Couldn't load this from X: {error}</p>
+  if (error && !posts) return isXBirthdayError(error) ? <XBirthdayNotice /> : <p className="py-8 text-center text-regular text-tertiary">Couldn't load this from X: {error}</p>
   if (!posts) return <Spinner />
   if (!posts.length) return <p className="py-8 text-center text-regular text-tertiary">{emptyText}</p>
 
@@ -611,5 +612,21 @@ function RepliesPanel({ id, onOpen }: { id: string; onOpen(id: string): void }):
       {detail.post && <PostCard post={detail.post} divider onOpen={() => {}} onMedia={openOnX} />}
       <Replies replies={detail.replies} cursor={detail.cursor} loadingMore={loadingMore} more={more} onOpen={onOpen} onMedia={openOnX} />
     </>
+  )
+}
+
+/** Why an X profile is empty when X holds it back: the signed-in X account has no birthday. */
+export function XBirthdayNotice(): React.JSX.Element {
+  return (
+    <EmptyState
+      icon={<CakeIcon className="size-8 text-tertiary" />}
+      title="Add your birthday on X to see this"
+      description="X doesn't show profiles' posts to accounts without a birthday. Add yours in your X profile (Edit profile → Birth date), then come back and reload this page."
+    >
+      <Button variant="accent" onClick={() => void window.api.openExternal(X_BIRTHDAY_URL)}>
+        <ExternalLinkIcon className="size-3.5" />
+        Add birthday on X
+      </Button>
+    </EmptyState>
   )
 }
