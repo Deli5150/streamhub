@@ -25,12 +25,25 @@ import org.json.JSONObject;
 
 public class AirPlayServiceConfig extends ServiceConfig {
     public static final String KEY_AUTH_TOKEN = "authToken";
+    // StreamHub: the HomeKit pairing AirPlay 2 uses (see service/airplay/ap2).
+    public static final String KEY_HAP_CREDENTIALS = "hapCredentials";
     String authToken;
+    String hapCredentials;
 
     public AirPlayServiceConfig(JSONObject json) {
         super(json);
 
         authToken = json.optString(KEY_AUTH_TOKEN);
+        hapCredentials = json.optString(KEY_HAP_CREDENTIALS, null);
+    }
+
+    public String getHapCredentials() {
+        return hapCredentials;
+    }
+
+    public void setHapCredentials(String hapCredentials) {
+        this.hapCredentials = hapCredentials;
+        notifyUpdate();
     }
 
     public String getAuthToken() {
@@ -48,6 +61,7 @@ public class AirPlayServiceConfig extends ServiceConfig {
 
         try {
             jsonObj.put(KEY_AUTH_TOKEN, authToken);
+            if (hapCredentials != null) jsonObj.put(KEY_HAP_CREDENTIALS, hapCredentials);
         } catch (JSONException e) {
             e.printStackTrace();
         }

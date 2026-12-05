@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { router } from 'expo-router'
-import { Image, Platform as OS, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { BackHandler, Image, Platform as OS, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Constants from 'expo-constants'
 import { Icon } from '../../ui/Icon'
@@ -26,113 +26,207 @@ const HOW: Record<Platform, string> = {
   x: 'Sign in on x.com. Everyone you follow on X is listed, and their live broadcasts show up here with their chat.'
 }
 
+type Section = 'sync' | 'accounts' | 'notifications' | 'playback' | 'playlists' | 'appearance' | 'updates' | 'feedback'
+
+/** The open category, kept while the tab is away (the dock switch rebuilds the tabs and comes back here). */
+let lastSection: Section | null = null
+
+/**
+ * Settings: a list of categories, each opening its own page (Back, or Android's back button, returns
+ * to the list).
+ */
 export default function SettingsScreen(): React.JSX.Element {
   const app = useApp((s) => s.app)!
   const c = useColors()
   const insets = useSafeAreaInsets()
   const dockSpace = useDockSpace()
+  const [section, setSectionState] = useState<Section | null>(lastSection)
+  const setSection = (next: Section | null): void => {
+    lastSection = next
+    setSectionState(next)
+  }
+  useEffect(() => {
+    if (!section) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSection(null)
+      return true
+    })
+    return () => sub.remove()
+  }, [section])
+
+  const signedIn = app.accounts.filter((a) => a.connected).length
+  const sections: { id: Section; label: string; icon: React.ComponentProps<typeof Icon>['name']; detail: string; android?: boolean }[] = [
+    { id: 'sync', label: 'Sync with Google', icon: 'cloud-outline', detail: app.sync.signedIn ? `Syncing as ${app.sync.email ?? 'your Google account'}` : 'Keep follows, Watch Later and settings on all your devices' },
+    { id: 'accounts', label: 'Accounts', icon: 'people-outline', detail: `${signedIn} of ${app.accounts.length} platforms signed in` },
+    { id: 'notifications', label: 'Notifications', icon: 'notifications-outline', detail: app.settings.notifyLive ? 'Go-live alerts on' : 'Go-live alerts off' },
+    { id: 'playback', label: OS.OS === 'android' ? 'Playback & casting' : 'Playback', icon: 'play-circle-outline', detail: app.settings.blockTwitchAds ? 'Twitch ads blocked' : 'Twitch ads not blocked' },
+    { id: 'playlists', label: 'YouTube playlists', icon: 'list', detail: app.ytPlaylists.length ? `${app.ytPlaylists.length} imported` : 'Import your playlists from YouTube' },
+    { id: 'appearance', label: 'Appearance', icon: 'color-palette-outline', detail: OS.OS === 'android' ? 'Theme, dock, app icon and wallpaper' : 'Theme, app icon and wallpaper' },
+    { id: 'updates', label: 'Updates', icon: 'arrow-up-circle-outline', detail: app.update?.version && ['available', 'downloading', 'ready'].includes(app.update.state) ? `StreamHub ${app.update.version} is available` : `StreamHub ${Constants.expoConfig?.version ?? ''}` },
+    { id: 'feedback', label: 'Feedback', icon: 'chatbubbles-outline', detail: 'Report a bug or request a feature' }
+  ]
+  const open = sections.find((x) => x.id === section)
+
   return (
     <ScrollView
+      key={section ?? 'list'}
       style={{ backgroundColor: c.bg }}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: insets.bottom + dockSpace + 16 }}
     >
-      <Text style={[styles.title, { color: c.fg }, displayFont(c)]}>Settings</Text>
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>SYNC WITH GOOGLE</Text>
-      <SyncCard sync={app.sync} />
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>ACCOUNTS</Text>
-      <Text style={[styles.intro, { color: c.fg3 }]}>
-        Sign in to each platform once. StreamHub keeps you signed in and keeps the channels you follow in sync.
-      </Text>
-      {app.accounts.map((a) => (
-        <AccountCard
-          key={a.platform}
-          account={a}
-          syncing={app.syncing.includes(a.platform)}
-          count={app.channels.filter((ch) => ch.platform === a.platform).length}
-        />
-      ))}
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>NOTIFICATIONS</Text>
-      <Group footer="While StreamHub is open, live status is checked every 1–2 minutes. In the background your phone decides how often StreamHub may check (usually every 15 minutes or more). Mute a channel’s alerts by pressing and holding it.">
-        <GroupRow first label="Go-live alerts" detail="When a channel you follow starts streaming">
-          <Switch value={app.settings.notifyLive} onValueChange={(v) => actions.updateSettings({ notifyLive: v })} />
-        </GroupRow>
-      </Group>
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>PLAYBACK</Text>
-      <Group footer="Twitch puts ad breaks into the stream itself. During one, StreamHub switches to a copy of the stream that has no ads, or cuts the ads out. On some iPhones Twitch plays through the system’s own video player; StreamHub then asks for a kind of stream that usually comes without ads, but can’t cut ads that still appear in it.">
-        <GroupRow first label="Block Twitch ads" detail="Applies to live streams; reopens the player">
-          <Switch value={app.settings.blockTwitchAds} onValueChange={(v) => actions.updateSettings({ blockTwitchAds: v })} />
-        </GroupRow>
-      </Group>
-
-      {OS.OS === 'android' ? (
-        <Text style={[styles.intro, { color: c.fg3 }]}>
-          The cast button on a video finds the TVs on your Wi-Fi: Apple TV and AirPlay TVs, Roku, LG TVs, smart TVs that accept DLNA (many Samsung, Sony, Panasonic and Philips TVs), and Chromecast and Google TV. An Apple TV or LG TV shows a code or asks you to allow StreamHub the first time. Fire TV isn’t supported yet.
-        </Text>
-      ) : null}
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>YOUTUBE PLAYLISTS</Text>
-      <PlaylistsCard />
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>THEME</Text>
-      <View style={styles.swatches}>
-        <Swatch
-          id={DEFAULT_THEME_ID}
-          name="System"
-          bg={c.dark ? '#1c1c1e' : '#ffffff'}
-          fg={c.dark ? '#f5f5f7' : '#1c1c1e'}
-          accent={c.dark ? '#0a84ff' : '#007aff'}
-        />
-        {THEMES.map((t) => (
-          <Swatch key={t.id} id={t.id} name={t.name} bg={t.background} fg={t.foreground} accent={t.accent} />
-        ))}
-      </View>
-
-      {OS.OS === 'android' ? (
+      {open ? (
         <>
-          <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>DOCK</Text>
-          <Group footer="The bar along the bottom with Live, Channels and Settings.">
-            {(
-              [
-                ['bar', 'Navigation bar', 'Android’s own, across the bottom of the screen'],
-                ['floating', 'Floating', 'A rounded dock floating over the screen, like the iPhone’s']
-              ] as const
-            ).map(([id, label, detail], i) => (
-              <GroupRow key={id} first={i === 0} label={label} detail={detail} onPress={() => {
-                  if ((app.settings.androidDock ?? 'bar') === id) return
-                  // The tabs are rebuilt for the other dock, which starts on Live: come back here.
-                  actions.updateSettings({ androidDock: id })
-                  setTimeout(() => router.navigate('/settings'), 50)
-                }}>
-                {(app.settings.androidDock ?? 'bar') === id ? <Icon name="checkmark" size={22} color={c.accent} /> : null}
+          <Pressable onPress={() => setSection(null)} hitSlop={8} style={styles.back} accessibilityRole="button" accessibilityLabel="Back to Settings">
+            <Icon name="chevron-back" size={22} color={c.accent} />
+            <Text style={{ color: c.accent, fontSize: 16 }}>Settings</Text>
+          </Pressable>
+          <Text style={[styles.title, { color: c.fg }, displayFont(c)]}>{open.label}</Text>
+          <SectionPage section={open.id} />
+        </>
+      ) : (
+        <>
+          <Text style={[styles.title, { color: c.fg }, displayFont(c)]}>Settings</Text>
+          <Group>
+            {sections.map((x, i) => (
+              <GroupRow
+                key={x.id}
+                first={i === 0}
+                label={
+                  <View style={styles.sectionLabel}>
+                    <View style={[styles.sectionIcon, { backgroundColor: c.bg2 }]}>
+                      <Icon name={x.icon} size={18} color={c.accent} />
+                    </View>
+                    <Text style={{ color: c.fg, fontSize: 16 }}>{x.label}</Text>
+                  </View>
+                }
+                detail={x.detail}
+                onPress={() => setSection(x.id)}
+              >
+                <Icon name="chevron-forward" size={18} color={c.fg3} />
               </GroupRow>
             ))}
           </Group>
+          <Text style={[styles.version, { color: c.fg3 }]}>StreamHub {Constants.expoConfig?.version ?? ''}</Text>
         </>
-      ) : null}
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>APP ICON</Text>
-      <AppIconPicker picked={app.settings.appIcon ?? 'default'} holidays={app.settings.holidayIcons !== false} />
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>WALLPAPER</Text>
-      <WallpaperSettings />
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>UPDATES</Text>
-      <UpdatesCard update={app.update} checkUpdates={app.settings.checkUpdates} betaUpdates={Boolean(app.settings.betaUpdates)} />
-
-      <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>FEEDBACK</Text>
-      <Group footer="Report a bug or request a feature, with an image if you like. Write it here; it then opens on GitHub with everything filled in. Submitting it needs a free GitHub account.">
-        <GroupRow first label="Send feedback" detail="Something isn’t working, or something StreamHub should do">
-          <Button title="Feedback" icon="chatbubbles-outline" variant="filled" onPress={() => router.push('/feedback')} />
-        </GroupRow>
-      </Group>
-
-      <Text style={[styles.version, { color: c.fg3 }]}>StreamHub {Constants.expoConfig?.version ?? ''}</Text>
+      )}
     </ScrollView>
   )
+}
+
+/** One category's settings. */
+function SectionPage({ section }: { section: Section }): React.JSX.Element {
+  const app = useApp((s) => s.app)!
+  const c = useColors()
+  switch (section) {
+    case 'sync':
+      return <SyncCard sync={app.sync} />
+    case 'accounts':
+      return (
+        <>
+          <Text style={[styles.intro, { color: c.fg3 }]}>
+            Sign in to each platform once. StreamHub keeps you signed in and keeps the channels you follow in sync.
+          </Text>
+          {app.accounts.map((a) => (
+            <AccountCard
+              key={a.platform}
+              account={a}
+              syncing={app.syncing.includes(a.platform)}
+              count={app.channels.filter((ch) => ch.platform === a.platform).length}
+            />
+          ))}
+        </>
+      )
+    case 'notifications':
+      return (
+        <Group footer="While StreamHub is open, live status is checked every 1–2 minutes. In the background your phone decides how often StreamHub may check (usually every 15 minutes or more). Mute a channel’s alerts by pressing and holding it.">
+          <GroupRow first label="Go-live alerts" detail="When a channel you follow starts streaming">
+            <Switch value={app.settings.notifyLive} onValueChange={(v) => actions.updateSettings({ notifyLive: v })} />
+          </GroupRow>
+        </Group>
+      )
+    case 'playback':
+      return (
+        <>
+          <Group footer="Twitch puts ad breaks into the stream itself. During one, StreamHub switches to a copy of the stream that has no ads, or cuts the ads out. On some iPhones Twitch plays through the system’s own video player; StreamHub then asks for a kind of stream that usually comes without ads, but can’t cut ads that still appear in it.">
+            <GroupRow first label="Block Twitch ads" detail="Applies to live streams; reopens the player">
+              <Switch value={app.settings.blockTwitchAds} onValueChange={(v) => actions.updateSettings({ blockTwitchAds: v })} />
+            </GroupRow>
+          </Group>
+          {OS.OS === 'android' ? (
+            <>
+              <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>CASTING</Text>
+              <Text style={[styles.intro, { color: c.fg3 }]}>
+                The cast button on a video finds the TVs on your Wi-Fi: Apple TV and AirPlay TVs, Roku, LG TVs, smart TVs that accept DLNA (many Samsung, Sony, Panasonic and Philips TVs), and Chromecast and Google TV. An Apple TV or LG TV shows a code or asks you to allow StreamHub the first time. Fire TV isn’t supported yet.
+              </Text>
+            </>
+          ) : null}
+        </>
+      )
+    case 'playlists':
+      return <PlaylistsCard />
+    case 'appearance':
+      return (
+        <>
+          <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>THEME</Text>
+          <View style={styles.swatches}>
+            <Swatch
+              id={DEFAULT_THEME_ID}
+              name="System"
+              bg={c.dark ? '#1c1c1e' : '#ffffff'}
+              fg={c.dark ? '#f5f5f7' : '#1c1c1e'}
+              accent={c.dark ? '#0a84ff' : '#007aff'}
+            />
+            {THEMES.map((t) => (
+              <Swatch key={t.id} id={t.id} name={t.name} bg={t.background} fg={t.foreground} accent={t.accent} />
+            ))}
+          </View>
+          {OS.OS === 'android' ? (
+            <>
+              <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>DOCK</Text>
+              <Group footer="The bar along the bottom with Live, Channels and Settings.">
+                {(
+                  [
+                    ['bar', 'Navigation bar', 'Android’s own, across the bottom of the screen'],
+                    ['floating', 'Floating', 'A rounded dock floating over the screen, like the iPhone’s']
+                  ] as const
+                ).map(([id, label, detail], i) => (
+                  <GroupRow
+                    key={id}
+                    first={i === 0}
+                    label={label}
+                    detail={detail}
+                    onPress={() => {
+                      if ((app.settings.androidDock ?? 'bar') === id) return
+                      // The tabs are rebuilt for the other dock, which starts on Live: come back here.
+                      actions.updateSettings({ androidDock: id })
+                      setTimeout(() => router.navigate('/settings'), 50)
+                    }}
+                  >
+                    {(app.settings.androidDock ?? 'bar') === id ? <Icon name="checkmark" size={22} color={c.accent} /> : null}
+                  </GroupRow>
+                ))}
+              </Group>
+            </>
+          ) : null}
+          <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>APP ICON</Text>
+          <AppIconPicker picked={app.settings.appIcon ?? 'default'} holidays={app.settings.holidayIcons !== false} />
+          <Text style={[styles.heading, { color: c.fg2 }, displayFont(c)]}>WALLPAPER</Text>
+          <WallpaperSettings />
+        </>
+      )
+    case 'updates':
+      return <UpdatesCard update={app.update} checkUpdates={app.settings.checkUpdates} betaUpdates={Boolean(app.settings.betaUpdates)} />
+    case 'feedback':
+      return (
+        <>
+          <Group footer="Report a bug or request a feature, with an image if you like. Write it here; it then opens on GitHub with everything filled in. Submitting it needs a free GitHub account.">
+            <GroupRow first label="Send feedback" detail="Something isn’t working, or something StreamHub should do">
+              <Button title="Feedback" icon="chatbubbles-outline" variant="filled" onPress={() => router.push('/feedback')} />
+            </GroupRow>
+          </Group>
+          <Text style={[styles.version, { color: c.fg3 }]}>StreamHub {Constants.expoConfig?.version ?? ''}</Text>
+        </>
+      )
+  }
 }
 
 /** The home-screen icon: the usual one, colours, art styles and the holiday icons. */
@@ -442,5 +536,8 @@ const styles = StyleSheet.create({
   swatch: { width: 64, alignItems: 'center', gap: 4 },
   swatchBox: { width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   swatchAccent: { position: 'absolute', bottom: 6, right: 6, width: 12, height: 12, borderRadius: 6 },
-  version: { textAlign: 'center', marginTop: 24, fontSize: 12 }
+  version: { textAlign: 'center', marginTop: 24, fontSize: 12 },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', marginLeft: -6, marginBottom: 4 },
+  sectionLabel: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sectionIcon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }
 })

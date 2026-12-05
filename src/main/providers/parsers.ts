@@ -1,6 +1,6 @@
 // Pure parsers for scraped / unofficial responses. Kept free of Electron imports so they can be unit tested.
 import * as cheerio from 'cheerio'
-import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type XChatMessage, type XMedia, type XPost, type YouTubePlaylistSummary } from '@shared/types'
+import { channelKey, type AboutPanel, type Channel, type ChannelAbout, type ChannelPlaylist, type LiveInfo, type MediaItem, type SavedItem, type TogetherChannel, type VideoChapter, type XChatMessage, type XMedia, type XPost, type XPostDetail, type YouTubePlaylistSummary } from '@shared/types'
 import { parseCount, rumbleEmbedId } from '@shared/urls'
 
 // ---------- YouTube RSS ----------
@@ -1201,7 +1201,11 @@ function xPost(tweet: any): Omit<XPost, 'quoted' | 'thread' | 'repostedBy' | 'co
 
 /** Every timeline item, in order, with the conversation module it's in (replies come in modules). */
 function xTimelineItems(json: any): { items: Array<{ result: any; module?: string; pinned?: boolean }>; cursor: string | null } {
-  const instructions: any[] = json?.data?.user?.result?.timeline?.timeline?.instructions ?? json?.data?.user?.result?.timeline_v2?.timeline?.instructions ?? []
+  const instructions: any[] =
+    json?.data?.user?.result?.timeline?.timeline?.instructions ??
+    json?.data?.user?.result?.timeline_v2?.timeline?.instructions ??
+    json?.data?.threaded_conversation_with_injections_v2?.instructions ??
+    []
   const items: Array<{ result: any; module?: string; pinned?: boolean }> = []
   let cursor: string | null = null
   for (const ins of instructions) {
@@ -1242,6 +1246,19 @@ export function parseXTimeline(json: unknown, opts: { threads?: boolean } = {}):
     posts.push(post)
   }
   return { posts, cursor: posts.length ? cursor : null }
+}
+
+/** A post page (TweetDetail): the posts above the focal one, the post, and the reply conversations below it. */
+export function parseXPostDetail(json: unknown, focalId: string): XPostDetail {
+  const { posts, cursor } = parseXTimeline(json, { threads: true })
+  const top = posts.filter((p) => !p.thread)
+  const at = top.findIndex((p) => p.id === focalId)
+  return {
+    parents: at > 0 ? top.slice(0, at) : [],
+    post: at >= 0 ? top[at] : null,
+    replies: posts.filter((p) => p.thread && p.id !== focalId),
+    cursor
+  }
 }
 
 /** A past broadcast from an X profile's Live tab (UserLiveTimeline). */

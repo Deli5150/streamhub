@@ -32,6 +32,10 @@ import com.connectsdk.discovery.DiscoveryManager;
 import com.connectsdk.etc.helper.DeviceServiceReachability;
 import com.connectsdk.service.airplay.AirPlayServiceSocketClient;
 import com.connectsdk.service.airplay.PListParser;
+import com.connectsdk.service.airplay.ap2.Ap2Session;
+import com.connectsdk.service.airplay.ap2.HapCredentials;
+import com.connectsdk.service.airplay.ap2.HapPairing;
+import com.dd.plist.NSNumber;
 import com.connectsdk.service.capability.CapabilityMethods;
 import com.connectsdk.service.capability.MediaControl;
 import com.connectsdk.service.capability.MediaPlayer;
@@ -73,6 +77,82 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     private Timer timer;
     private AirPlayServiceSocketClient socketClient;
 
+    // StreamHub: Apple TVs on tvOS 26 and later take a /play'd link but stay on a black loading
+    // screen, so videos go through an AirPlay 2 session instead (service/airplay/ap2, after pyatv's
+    // fix, postlund/pyatv#2846), with HomeKit pairing in place of the old PIN pairing.
+    private static final int AIRPLAY_PORT = 7000;
+    private volatile Ap2Session ap2;
+    private volatile HapPairing hapPairing;
+    private volatile boolean hapReady;
+
+    private static void background(Runnable r) {
+        Thread t = new Thread(r, "airplay");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private HapCredentials hapCredentials() {
+        return HapCredentials.parse(getAirPlayServiceConfig().getHapCredentials());
+    }
+
+    private void connectionFailed(final String message) {
+        hapReady = false;
+        Util.runOnUI(new Runnable() {
+            @Override
+            public void run() {
+                if (listener != null) listener.onConnectionFailure(AirPlayService.this, new ServiceCommandError(message));
+            }
+        });
+    }
+
+    /** Asks the TV to show a code; the user types it in (sendPairingKey). */
+    private void startHapPairing() {
+        try {
+            final HapPairing pairing = HapPairing.start(getServiceDescription().getIpAddress(), AIRPLAY_PORT);
+            hapPairing = pairing;
+            if (DiscoveryManager.getInstance().getPairingLevel().compareTo(DiscoveryManager.PairingLevel.ON) >= 0) {
+                Util.runOnUI(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (listener != null) listener.onPairingRequired(AirPlayService.this, PairingType.PIN_CODE, null);
+                    }
+                });
+            }
+            // A minute to read the code off the TV and type it in.
+            Util.runOnUI(new Runnable() {
+                @Override
+                public void run() {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (hapPairing == pairing && !hapReady) {
+                                hapPairing = null;
+                                pairing.cancel();
+                                connectionFailed("Pairing Timeout");
+                            }
+                        }
+                    }, 60000);
+                }
+            });
+        } catch (Exception e) {
+            Log.w(Util.T, "AirPlay pairing didn't start", e);
+            connectionFailed(String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void postState(String state) {
+        Log.d(Util.T, "AirPlay playback: " + state);
+    }
+
+    /** Seconds from AirPlay's CMTime dictionary ({value, timescale}). */
+    private static long cmTimeMillis(Object o) {
+        if (!(o instanceof NSDictionary)) return 0;
+        NSDictionary d = (NSDictionary) o;
+        Object v = d.objectForKey("value"), t = d.objectForKey("timescale");
+        if (!(v instanceof NSNumber) || !(t instanceof NSNumber) || ((NSNumber) t).longValue() == 0) return 0;
+        return ((NSNumber) v).longValue() * 1000 / ((NSNumber) t).longValue();
+    }
+
     @Override
     public CapabilityPriorityLevel getPriorityLevel(Class<? extends CapabilityMethods> clazz) {
         if (clazz.equals(MediaPlayer.class)) {
@@ -111,35 +191,45 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
 
     @Override
     public void play(ResponseListener<Object> listener) {
-        Map <String,String> params = new HashMap<String,String>();
-        params.put("value", "1.000000");
+        setRate(1.0, listener);
+    }
 
-        String uri = getRequestURL("rate", params);
-
-        ServiceCommand<ResponseListener<Object>> request = new ServiceCommand<ResponseListener<Object>>(this, uri, null, listener);
-        request.send();
+    private void setRate(final double rate, final ResponseListener<Object> listener) {
+        final Ap2Session session = ap2;
+        if (session == null) {
+            Util.postError(listener, new ServiceCommandError("Nothing is playing"));
+            return;
+        }
+        background(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    session.setRate(rate);
+                    Util.postSuccess(listener, null);
+                } catch (Exception e) {
+                    Util.postError(listener, new ServiceCommandError(String.valueOf(e.getMessage())));
+                }
+            }
+        });
     }
 
     @Override
     public void pause(ResponseListener<Object> listener) {
-        Map <String,String> params = new HashMap<String,String>();
-        params.put("value", "0.000000");
-
-        String uri = getRequestURL("rate", params);
-
-        ServiceCommand<ResponseListener<Object>> request = new ServiceCommand<ResponseListener<Object>>(this, uri, null, listener);
-        request.send();
+        setRate(0.0, listener);
     }
 
     @Override
     public void stop(ResponseListener<Object> listener) {
-        String uri = getRequestURL("stop");
-
-        ServiceCommand<ResponseListener<Object>> request = new ServiceCommand<ResponseListener<Object>>(this, uri, null, listener);
-        // TODO This is temp fix for issue https://github.com/ConnectSDK/Connect-SDK-Android/issues/66
-        request.send();
-        request.send();
-        stopTimer();
+        // The session ending is what stops the video on the TV.
+        final Ap2Session session = ap2;
+        ap2 = null;
+        if (session != null) background(new Runnable() {
+            @Override
+            public void run() {
+                session.close();
+            }
+        });
+        Util.postSuccess(listener, null);
     }
 
     @Override
@@ -176,15 +266,8 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
 
     @Override
     public void seek(long position, ResponseListener<Object> listener) {
-        float pos = ((float) position / 1000); 
-
-        Map <String,String> params = new HashMap<String,String>();
-        params.put("position", String.valueOf(pos));
-
-        String uri = getRequestURL("scrub", params);
-
-        ServiceCommand<ResponseListener<Object>> request = new ServiceCommand<ResponseListener<Object>>(this, uri, null, listener);
-        request.send();
+        // No seek command is known for AirPlay 2's play queue (videos start from the beginning).
+        Util.postError(listener, ServiceCommandError.notSupported());
     }
 
     @Override
@@ -210,6 +293,18 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
      */
     @Override
     public void getPlayState(final PlayStateListener listener) {
+        Ap2Session session = ap2;
+        String state = session == null ? null : session.state();
+        PlayStateStatus status = state == null ? PlayStateStatus.Unknown
+                : state.equals("playing") ? PlayStateStatus.Playing
+                : state.equals("paused") ? PlayStateStatus.Paused
+                : state.equals("loading") ? PlayStateStatus.Buffering
+                : state.equals("stopped") ? PlayStateStatus.Finished : PlayStateStatus.Unknown;
+        Util.postSuccess(listener, status);
+    }
+
+    @SuppressWarnings("unused")
+    private void getLegacyPlayState(final PlayStateListener listener) {
         getPlaybackInfo(new ResponseListener<Object>() {
 
             @Override
@@ -257,6 +352,30 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     }
 
     private void getPlaybackPosition(final PlaybackPositionListener listener) {
+        final Ap2Session session = ap2;
+        if (session == null) {
+            listener.onGetPlaybackPositionFailed(new ServiceCommandError("Nothing is playing"));
+            return;
+        }
+        background(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    NSDictionary reply = session.playbackInfo();
+                    Object info = reply == null ? null : reply.objectForKey("info");
+                    if (!(info instanceof NSDictionary)) throw new IOException("no playback info");
+                    long duration = cmTimeMillis(((NSDictionary) info).objectForKey("duration"));
+                    long position = cmTimeMillis(((NSDictionary) info).objectForKey("position"));
+                    listener.onGetPlaybackPositionSuccess(duration, position);
+                } catch (Exception e) {
+                    listener.onGetPlaybackPositionFailed(new ServiceCommandError(String.valueOf(e.getMessage())));
+                }
+            }
+        });
+    }
+
+    @SuppressWarnings("unused")
+    private void getLegacyPlaybackPosition(final PlaybackPositionListener listener) {
         ResponseListener<Object> responseListener = new ResponseListener<Object>() {
 
             @Override
@@ -441,60 +560,42 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     public void playVideo(final String url, String mimeType, String title,
             String description, String iconSrc, boolean shouldLoop,
             final LaunchListener listener) {
-
-        ResponseListener<Object> responseListener = new ResponseListener<Object>() {
-
-            @Override
-            public void onSuccess(Object response) {
-                final LaunchSession launchSession = new LaunchSession();
-                launchSession.setService(AirPlayService.this);
-                launchSession.setSessionType(LaunchSessionType.Media);
-
-                // StreamHub: newer Apple TVs load a /play'd video paused (the spinner never goes
-                // away) until the rate is set to 1, as pyatv and Apple's own senders do.
-                AirPlayService.this.play(new ResponseListener<Object>() {
-                    @Override
-                    public void onSuccess(Object ignored) {
-                        Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
-                        startTimer();
-                    }
-
-                    @Override
-                    public void onError(ServiceCommandError error) {
-                        // Older Apple TVs start playing by themselves; carry on either way.
-                        Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
-                        startTimer();
-                    }
-                });
-            }
-
-            @Override
-            public void onError(ServiceCommandError error)
-            {
-                Util.postError(listener, error);
-            }
-        };
-
-        String uri = getRequestURL("play");
-
-        NSDictionary plist = new NSDictionary();
-        plist.put("Content-Location", url);
-        plist.put("Start-Position", 0.0);
-        // StreamHub: the fields newer Apple TVs read (as pyatv sends them).
-        plist.put("Start-Position-Seconds", 0.0);
-        plist.put("X-Apple-Session-ID", mSessionId);
-        plist.put("uuid", mSessionId.toUpperCase());
-        plist.put("rate", 1.0);
-
-        byte[] payload = new byte[0];
-        try {
-            payload = BinaryPropertyListWriter.writeToArray(plist);
-        } catch (IOException e) {
-            e.printStackTrace();
+        final HapCredentials creds = hapCredentials();
+        if (creds == null) {
+            Util.postError(listener, new ServiceCommandError("Pair with the Apple TV first"));
+            return;
         }
+        final Ap2Session previous = ap2;
+        final Ap2Session session = new Ap2Session(getServiceDescription().getIpAddress(), AIRPLAY_PORT, creds, new Ap2Session.Listener() {
+            @Override
+            public void onState(String state) {
+                postState(state);
+            }
 
-        ServiceCommand<ResponseListener<Object>> request = new ServiceCommand<ResponseListener<Object>>(this, uri, payload, responseListener);
-        request.send();
+            @Override
+            public void onClosed(Exception error) {
+                Log.d(Util.T, "AirPlay session ended" + (error != null ? ": " + error.getMessage() : ""));
+            }
+        });
+        ap2 = session;
+        background(new Runnable() {
+            @Override
+            public void run() {
+                // One video per session: the last one ends when the next starts.
+                if (previous != null) previous.close();
+                try {
+                    session.play(url, 0);
+                    LaunchSession launchSession = new LaunchSession();
+                    launchSession.setService(AirPlayService.this);
+                    launchSession.setSessionType(LaunchSessionType.Media);
+                    Util.postSuccess(listener, new MediaLaunchObject(launchSession, AirPlayService.this));
+                } catch (Exception e) {
+                    if (ap2 == session) ap2 = null;
+                    Log.w(Util.T, "AirPlay play failed", e);
+                    Util.postError(listener, new ServiceCommandError(String.valueOf(e.getMessage())));
+                }
+            }
+        });
     }
 
     @Override
@@ -545,8 +646,28 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     }
 
     @Override
-    public void sendPairingKey(String pairingKey) {
-        socketClient.pair(pairingKey);
+    public void sendPairingKey(final String pairingKey) {
+        final HapPairing pairing = hapPairing;
+        if (pairing == null) {
+            connectionFailed("Pick the TV again to get a new code");
+            return;
+        }
+        background(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    HapCredentials creds = pairing.finish(pairingKey.trim());
+                    hapPairing = null;
+                    getAirPlayServiceConfig().setHapCredentials(creds.toString());
+                    hapReady = true;
+                    reportConnected(true);
+                } catch (Exception e) {
+                    hapPairing = null;
+                    Log.w(Util.T, "AirPlay pairing failed", e);
+                    connectionFailed(String.valueOf(e.getMessage()));
+                }
+            }
+        });
     }
 
     @Override
@@ -595,11 +716,7 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
 
     @Override
     public boolean isConnected() {
-        if (DiscoveryManager.getInstance().getPairingLevel().compareTo(DiscoveryManager.PairingLevel.PROTECTED) >= 0) {
-            return this.socketClient != null && this.socketClient.isConnected() && this.socketClient.getAuthToken() != "";
-        } else {
-            return this.socketClient != null && this.socketClient.isConnected();
-        }
+        return hapReady;
     }
 
     private AirPlayServiceSocketClient.AirPlayServiceSocketClientListener mSocketListener
@@ -681,18 +798,46 @@ public class AirPlayService extends DeviceService implements MediaPlayer, MediaC
     @Override
     public void connect() {
         mSessionId = UUID.randomUUID().toString();
-        // StreamHub: sent as X-Apple-Session-ID with every request on this connection.
-        com.connectsdk.service.airplay.auth.AuthUtils.sessionId = mSessionId;
-        socketClient = new AirPlayServiceSocketClient(this.getAirPlayServiceConfig(), this.getPairingType(),
-                this.getServiceDescription().getIpAddress());
-        socketClient.setListener(mSocketListener);
-        socketClient.connect();
+        background(new Runnable() {
+            @Override
+            public void run() {
+                HapCredentials creds = hapCredentials();
+                if (creds != null) {
+                    // Paired before: check the TV still knows this phone (it forgets it when the
+                    // pairing is removed in its settings), else pair again.
+                    try {
+                        if (Ap2Session.check(getServiceDescription().getIpAddress(), AIRPLAY_PORT, creds)) {
+                            hapReady = true;
+                            reportConnected(true);
+                            return;
+                        }
+                    } catch (Exception e) {
+                        Log.w(Util.T, "AirPlay: couldn't reach the TV", e);
+                        connectionFailed(String.valueOf(e.getMessage()));
+                        return;
+                    }
+                }
+                startHapPairing();
+            }
+        });
     }
 
     @Override
     public void disconnect() {
         stopTimer();
         connected=false;
+        hapReady = false;
+        final Ap2Session session = ap2;
+        ap2 = null;
+        final HapPairing pairing = hapPairing;
+        hapPairing = null;
+        if (session != null || pairing != null) background(new Runnable() {
+            @Override
+            public void run() {
+                if (session != null) session.close();
+                if (pairing != null) pairing.cancel();
+            }
+        });
 
         if (mServiceReachability != null)
             mServiceReachability.stop();

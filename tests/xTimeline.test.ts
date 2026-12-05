@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseXBroadcasts, parseXOperations, parseXTimeline } from '../src/main/providers/parsers'
+import { parseXBroadcasts, parseXOperations, parseXPostDetail, parseXTimeline } from '../src/main/providers/parsers'
 
 const user = (screen_name: string, name: string) => ({ result: { __typename: 'User', core: { screen_name, name }, avatar: { image_url: `https://pbs.twimg.com/profile_images/1/${screen_name}_normal.jpg` } } })
 
@@ -123,5 +123,38 @@ describe("x.com's GraphQL operations", () => {
   it('finds query ids, feature flags and field toggles by name', () => {
     const script = 'e.exports={queryId:"abc_123",operationName:"UserMedia",operationType:"query",metadata:{featureSwitches:["a_enabled","b_enabled"],fieldToggles:["withX"]}};e.exports={queryId:"zzz",operationName:"UserMediaOther",operationType:"query",metadata:{featureSwitches:[],fieldToggles:[]}}'
     expect(parseXOperations(script, ['UserMedia', 'UserTweets'])).toEqual({ UserMedia: { queryId: 'abc_123', features: ['a_enabled', 'b_enabled'], fieldToggles: ['withX'] } })
+  })
+})
+
+describe('X post with replies (TweetDetail)', () => {
+  const detail = (entries: unknown[]) => ({ data: { threaded_conversation_with_injections_v2: { instructions: [{ type: 'TimelineAddEntries', entries }] } } })
+  const thread = (id: string, ...tweets: unknown[]) => ({
+    entryId: `conversationthread-${id}`,
+    content: { __typename: 'TimelineTimelineModule', items: tweets.map((t, i) => ({ entryId: `${id}-${i}`, item: { itemContent: { tweet_results: { result: t } } } })) }
+  })
+
+  it('splits the posts above, the post, and the reply conversations', () => {
+    const json = detail([
+      item('tweet-1', tweet('1', bob, { full_text: 'the question' })),
+      item('tweet-2', tweet('2', alice, { full_text: '@bob the answer', display_text_range: [5, 15], in_reply_to_screen_name: 'bob' })),
+      thread('10', tweet('3', bob, { full_text: 'thanks' }), tweet('4', alice, { full_text: 'np' })),
+      thread('11', tweet('5', user('carol', 'Carol'), { full_text: 'me too' })),
+      cursor('more-replies')
+    ])
+    const d = parseXPostDetail(json, '2')
+    expect(d.parents.map((p) => p.id)).toEqual(['1'])
+    expect(d.post).toMatchObject({ id: '2', text: 'the answer', replyTo: 'bob' })
+    expect(d.replies.map((p) => [p.id, p.thread])).toEqual([
+      ['3', 'conversationthread-10'],
+      ['4', 'conversationthread-10'],
+      ['5', 'conversationthread-11']
+    ])
+    expect(d.cursor).toBe('more-replies')
+  })
+
+  it('reads a later page of replies, which has no post', () => {
+    const d = parseXPostDetail(detail([thread('12', tweet('6', bob))]), '2')
+    expect(d).toMatchObject({ parents: [], post: null, cursor: null })
+    expect(d.replies.map((p) => p.id)).toEqual(['6'])
   })
 })

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams } from 'expo-router'
 import type { Channel, LiveInfo } from '@shared/types'
@@ -7,6 +7,7 @@ import { embedUrl, liveHlsUrl } from '@shared/urls'
 import { groupOf } from '../../../../src/renderer/src/lib/combined'
 import { actions, useApp } from '../../lib/hub'
 import { savedChannelId, savedLive, useChannel } from '../../lib/ui'
+import { resolveCastMedia } from '../../lib/cast'
 import { AboutView, TogetherRow, useTogether } from '../../ui/About'
 import { ChannelPage } from '../../ui/ChannelPage'
 import { Chat } from '../../ui/Chat'
@@ -41,6 +42,38 @@ function useLiveMembers(channel: Channel): Channel[] {
 
 type Panel = 'chat' | 'about'
 
+/** How long to wait for Kick's stream link before playing Kick's player page instead. */
+const KICK_LINK_WAIT_MS = 2500
+
+/** A live Kick channel's stream link (from Kick's API, as casting uses); null for other platforms or if it didn't come. */
+function useKickStream(channel: Channel): { url: string | null; waiting: boolean } {
+  const slug = channel.platform === 'kick' ? channel.id : null
+  const [found, setFound] = useState<{ slug: string; url: string | null } | null>(null)
+  useEffect(() => {
+    if (!slug) return
+    let done = false
+    const finish = (url: string | null): void => {
+      if (done) return
+      done = true
+      setFound({ slug, url })
+    }
+    const timer = setTimeout(() => finish(null), KICK_LINK_WAIT_MS)
+    resolveCastMedia({ platform: 'kick', kind: 'live', slug })
+      .then((m) => finish(m.url))
+      .catch((e: unknown) => {
+        console.log('[player] Kick stream link unavailable, using its player page:', (e as Error).message)
+        finish(null)
+      })
+    return () => {
+      done = true
+      clearTimeout(timer)
+    }
+  }, [slug])
+  if (!slug) return { url: null, waiting: false }
+  if (found?.slug !== slug) return { url: null, waiting: true }
+  return { url: found.url, waiting: false }
+}
+
 function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): React.JSX.Element {
   const c = useColors()
   const insets = useSafeAreaInsets()
@@ -60,9 +93,23 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const videoChannel = members.find((m) => m.key === videoKey) ?? channel
   const chatChannel = members.find((m) => m.key === chatKey) ?? channel
   const videoLive = app.live[videoChannel.key] ?? live
-  // X: no player page; its HLS link plays in the app's own video player.
-  const page = embedUrl(videoChannel, videoLive)
-  const url = page ?? liveHlsUrl(videoChannel, videoLive)
+  // Kick: its stream link plays in the phone's own video player, which starts in about half the time
+  // Kick's player page takes; the page is the fallback. X: no player page; its HLS link plays here too.
+  const kick = useKickStream(videoChannel)
+  const page = kick.url ? null : embedUrl(videoChannel, videoLive)
+  const url = kick.waiting ? null : (kick.url ?? page ?? liveHlsUrl(videoChannel, videoLive))
+  // Chat waits until the video is playing (or 4 seconds): its page (a whole copy of twitch.tv, say)
+  // shares the app's one web process with the player and held the video up by seconds.
+  const [chatReady, setChatReady] = useState(false)
+  const [openedAt] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setTimeout(() => setChatReady(true), 4000)
+    return () => clearTimeout(t)
+  }, [])
+  const started = (): void => {
+    if (!chatReady) console.log(`[player] ${videoChannel.platform} stream playing after ${Date.now() - openedAt} ms`)
+    setChatReady(true)
+  }
   const together = useTogether(videoChannel, videoLive.title)
   const saved = app.watchLater.some((i) => i.id === savedChannelId(videoChannel.key))
   useAutoPip(Boolean(url))
@@ -71,13 +118,18 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const keyboard = useKeyboardCover()
   const typing = keyboard > 0 && panel === 'chat'
 
-  const playerView = url ? (
+  const playerView = kick.waiting ? (
+    <View style={[styles.unavailable, landscape ? { flex: 1 } : { aspectRatio: 16 / 9 }]}>
+      <ActivityIndicator color="#fffa" />
+    </View>
+  ) : url ? (
     <Player
       ref={player}
       key={url}
       platform={videoChannel.platform}
       url={url}
       hls={!page}
+      onStarted={started}
       castInfo={{ title: videoLive?.title || videoChannel.displayName, subtitle: videoChannel.displayName, thumbnail: videoLive?.thumbnail }}
       style={landscape && !inPip ? { flex: 1 } : typing && !landscape ? styles.typingPlayer : styles.pipSafe}
     />
@@ -145,7 +197,13 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
       {panel === 'chat' ? (
         <>
           {landscape ? chatSwitcher : null}
-          <Chat channel={chatChannel} live={app.live[chatChannel.key]} />
+          {chatReady ? (
+            <Chat channel={chatChannel} live={app.live[chatChannel.key]} />
+          ) : (
+            <View style={styles.chatWait}>
+              <ActivityIndicator color={c.fg3} />
+            </View>
+          )}
         </>
       ) : (
         <AboutView channel={videoChannel} streamId={videoLive.streamId} />
@@ -201,6 +259,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   row: { flex: 1, flexDirection: 'row' },
+  chatWait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   floatingBack: { position: 'absolute', left: 10 },
   floatingChat: { position: 'absolute', right: 10 },
   hidden: { display: 'none' },

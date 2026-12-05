@@ -20,7 +20,8 @@ import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
 import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
 import { installTwitchAdFilter, twitchPlayerStalled } from './twitchAds'
-import { xChatMessages } from './providers/x'
+import { xChatMessages, xPostDetail } from './providers/x'
+import { downloadMedia } from './download'
 import { X_TABS, type XTab } from '@shared/types'
 import { chatEmotes, prepareChat, rememberYouTubeEmotes, sendChat } from './chat'
 import { TWITCH_PLAYER_PARTITION } from '@shared/urls'
@@ -243,6 +244,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('x-chat', (_, id: unknown, cursor: unknown) =>
     typeof id === 'string' && /^\w+$/.test(id) ? xChatMessages(id, typeof cursor === 'string' && /^\d+$/.test(cursor) ? cursor : undefined) : { messages: [], cursor: undefined }
+  )
+  ipcMain.handle('x-post-detail', (_, id: unknown, cursor: unknown) => {
+    if (typeof id !== 'string' || !/^\d{1,25}$/.test(id)) throw new Error('Not a post')
+    return xPostDetail(id, typeof cursor === 'string' && cursor.length < 500 ? cursor : undefined)
+  })
+  ipcMain.handle('download-media', (e, url: unknown, filename: unknown) =>
+    typeof url === 'string' && typeof filename === 'string' ? downloadMedia(BrowserWindow.fromWebContents(e.sender), url, filename) : false
   )
   ipcMain.handle('x-timeline', (_, key: unknown, tab: unknown, cursor: unknown) =>
     typeof key === 'string' && X_TABS.includes(tab as XTab)

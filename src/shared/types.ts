@@ -225,6 +225,18 @@ export interface XPost {
   quoted?: Omit<XPost, 'quoted' | 'thread' | 'repostedBy' | 'counts'>
 }
 
+/** A post opened on its own: the posts it answers, the post, and its replies (see Api.xPostDetail). */
+export interface XPostDetail {
+  /** The posts it answers, oldest first. */
+  parents: XPost[]
+  /** The post itself (null if X didn't return it, e.g. deleted). */
+  post: XPost | null
+  /** Replies; a conversation's posts share a `thread`, in order. */
+  replies: XPost[]
+  /** More replies. */
+  cursor: string | null
+}
+
 /** The X profile tabs StreamHub draws as posts (past broadcasts and videos are the usual Past streams and Videos tabs). */
 export type XTab = 'posts' | 'replies' | 'reposts' | 'photos'
 export const X_TABS: XTab[] = ['posts', 'replies', 'reposts', 'photos']
@@ -433,6 +445,10 @@ export interface Api {
   xChat(broadcastId: string, cursor?: string): Promise<{ messages: XChatMessage[]; cursor?: string }>
   /** An X profile's posts, replies, reposts or photos, a page at a time (`cursor` from the last page). */
   xTimeline(key: string, tab: XTab, cursor?: string): Promise<{ posts: XPost[]; cursor: string | null }>
+  /** An X post with its replies (`cursor`: more replies, from the last answer). */
+  xPostDetail(id: string, cursor?: string): Promise<XPostDetail>
+  /** Saves a photo or video from X (pbs.twimg.com, video.twimg.com) where the user picks. */
+  downloadMedia(url: string, filename: string): Promise<boolean>
   /** Sends a message in a stream's chat as your account on its platform. `reconnect`: sign in (again) first. */
   sendChat(target: ChatTarget, text: string): Promise<ChatSendResult>
   /** Gets a stream's chat ready to send (connects and looks things up), so messages go out at once. */

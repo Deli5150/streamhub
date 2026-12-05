@@ -20,8 +20,13 @@ Changes from upstream (each marked `StreamHub:` in the code):
   `DefaultPlatform` registers only webOS, Netcast, DLNA, DIAL, Roku and AirPlay.
 - **Apache HTTP:** the unused `HttpGet`/`HttpPost` helpers are gone and `Util`'s IP checks no
   longer use `InetAddressUtils`, so the app doesn't need Android's legacy Apache library.
-- **AirPlay:** requests carry `X-Apple-Session-ID` and the `MediaControl/1.0` user agent Apple TVs
-  expect; a `/play` answered with 500 is retried (up to 3 times) after the whole reply is read (the
-  original misread the next reply); a dropped connection no longer crashes the app; pairing gives
-  a minute (not 20 seconds) to type the code shown on the TV.
+- **AirPlay:** videos no longer go through AirPlay 1's `/play`, which Apple TVs on tvOS 26 and
+  later accept but then leave on a black loading screen. `service/airplay/ap2` plays them the way
+  current tvOS expects, after pyatv's fix ([postlund/pyatv#2846](https://github.com/postlund/pyatv/pull/2846)):
+  HomeKit pairing (pair-setup with the code the TV shows, pair-verify on each connection), an
+  encrypted control connection, an NTP timing responder, the event channel, a `/feedback` ping
+  every 2 seconds, and the video added to the AirPlay 2 play queue (`insertPlayQueueItem`, then
+  `setRate`). The pairing is kept in the service config (`hapCredentials`). ChaCha20-Poly1305 is
+  written out in Java because Android's own needs Android 9. No seek command is known for the play
+  queue, so videos start from the beginning. Tested against an Apple TV 4K on tvOS 27.2.1.
 - **SSDP:** discovery threads no longer throw when discovery stops under them.

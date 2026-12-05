@@ -106,14 +106,14 @@ export function Sidebar(): React.JSX.Element {
                   <button
                     key={p}
                     onClick={() => set({ filter: active ? 'all' : p })}
-                    title={meta.label}
+                    title={`${meta.label}: ${liveCount[p]} live`}
+                    aria-label={`${meta.label}, ${liveCount[p]} live`}
                     aria-pressed={active}
                     className={`flex h-7 min-w-12 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-md text-small-strong transition-colors ${
                       active ? `${meta.activeBg} text-white` : 'bg-control-subtle text-primary hover:bg-control'
                     }`}
                   >
                     <meta.Icon className={`${meta.iconClass} shrink-0 text-current`} strokeWidth={2.5} />
-                    <span className="tabular-nums">{liveCount[p]}</span>
                   </button>
                 )
               })}

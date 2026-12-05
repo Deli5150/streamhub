@@ -22,6 +22,7 @@ import { LoginSheet } from '../ui/LoginSheet'
 import { MenuSheet } from '../ui/Menu'
 import { CastSheet } from '../ui/CastPicker'
 import { UpdateSheet } from '../ui/UpdateSheet'
+import { PlayerWarmup } from '../ui/PlayerWarmup'
 import { useColors } from '../ui/theme'
 import { BootIntro, LAUNCH_BACKGROUND } from '../ui/BootIntro'
 
@@ -93,6 +94,7 @@ function Themed(): React.JSX.Element {
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       {/* The offscreen page readers sit behind everything else. */}
       <ReaderHost />
+      <PlayerWarmup />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="watch/[key]" />

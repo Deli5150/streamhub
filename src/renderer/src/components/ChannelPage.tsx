@@ -18,7 +18,7 @@ import { SaveForLaterButton } from './SaveForLater'
 import { CastButton, CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
 import { FollowButton } from './FollowButton'
-import { XTimeline } from './XTimeline'
+import { XMediaViewer, XTimeline } from './XTimeline'
 import { Button, EmptyState, SearchInput, useContextMenu } from './ui'
 import { WebView } from './WebView'
 
@@ -294,15 +294,15 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
                   onClick={() => go({ kind: 'watch', key: m.key, offline: true })}
                   title={`Open ${m.displayName}'s ${PLATFORM_META[m.platform].label} page`}
                   aria-pressed={active}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors ${
-                    active ? 'bg-control ring-1 ring-secondary' : 'bg-control-subtle hover:bg-control'
+                  aria-label={`${PLATFORM_META[m.platform].label}: ${m.displayName}`}
+                  className={`inline-flex h-8 min-w-12 items-center justify-center rounded-full px-3 transition-colors ${
+                    active ? `${PLATFORM_META[m.platform].activeBg} text-white` : 'bg-control-subtle text-primary hover:bg-control'
                   }`}
                 >
-                  <span className="relative shrink-0">
-                    <ChannelAvatar src={m.avatarUrl} name={m.displayName} className="size-6 rounded-full bg-control object-cover" fallbackTextClassName="text-small text-secondary" />
-                    <span className={`absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-background ${PLATFORM_META[m.platform].activeBg}`} />
-                  </span>
-                  <span className={`text-small-strong ${active ? 'text-primary' : 'text-secondary'}`}>{m.displayName}</span>
+                  {(() => {
+                    const meta = PLATFORM_META[m.platform]
+                    return <meta.Icon className={`${meta.iconClass} shrink-0 text-current`} strokeWidth={2.5} />
+                  })()}
                 </button>
               )
             })}
@@ -404,7 +404,14 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
         )}
       </div>
 
-      {playing && (
+      {playing && channel.platform === 'x' && playing.kind === 'video' && playing.playUrl ? (
+        <XMediaViewer
+          items={[{ media: { type: 'video', url: playing.thumbnail ?? '', videoUrl: playing.playUrl }, postId: playing.id }]}
+          index={0}
+          onIndex={() => {}}
+          onClose={() => setPlaying(null)}
+        />
+      ) : playing && (
         <PlayerModal
           key={playing.id}
           channel={channel}

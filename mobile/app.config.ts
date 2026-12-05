@@ -69,6 +69,8 @@ const config: ExpoConfig = {
     'expo-image',
     // Wallpapers come from the photo library; the camera and microphone are never used.
     ['expo-image-picker', { photosPermission: 'StreamHub uses the photos you pick as wallpapers.', cameraPermission: false, microphonePermission: false }],
+    // Saving photos and videos from X posts (their ⋯ menu → Download) into the gallery.
+    ['expo-media-library', { photosPermission: 'StreamHub saves the photos and videos you download to your library.', savePhotosPermission: 'StreamHub saves the photos and videos you download to your library.', isAccessMediaLocationEnabled: false, granularPermissions: ['photo', 'video'] }],
     'expo-screen-orientation',
     // The Nothing and Pixel themes' title fonts (Google Fonts, OFL).
     ['expo-font', { fonts: ['./assets/fonts/Doto-Bold.ttf', './assets/fonts/GoogleSansFlex-Bold.ttf'] }],

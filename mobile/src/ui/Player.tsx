@@ -34,6 +34,8 @@ interface Props {
   resumeAt?: number
   onProgress?(t: number, d: number): void
   onEnded?(): void
+  /** The video has started playing (once per load). */
+  onStarted?(): void
   style?: StyleProp<ViewStyle>
   /** What a TV shows while this is cast to it (Android). */
   castInfo?: CastInfo
@@ -127,6 +129,11 @@ const playerScript = (resumeAt: number, css = ''): string => `(function () {
     if (isFinite(v.duration)) post({ __player: 'progress', t: v.currentTime, d: v.duration });
   }, 2000);
   document.addEventListener('ended', function () { post({ __player: 'ended' }) }, true);
+  // Once the video is moving (the stream screen waits for it before loading chat).
+  var started = false;
+  var start = function () { if (!started) { started = true; post({ __player: 'started' }) } };
+  document.addEventListener('playing', start, true);
+  var startPoll = setInterval(function () { if (started) return clearInterval(startPoll); var v = current(); if (v && v.currentTime > 0 && !v.paused) start() }, 300);
 })(); true;`
 
 /** Live Twitch streams (not past broadcasts or clips) are where ads are stitched in and filtered. */
@@ -179,12 +186,12 @@ function usePlayerSource(platform: Platform, url: string): { uri: string; header
 /** Twitch's popout player and chat expect the desktop site; the others play fine as mobile pages. */
 const playerUserAgent = (p: Platform): string | undefined => (p === 'twitch' ? DESKTOP_UA : undefined)
 
-const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform, url, resumeAt = 0, onProgress, onEnded, style, pageCss }, ref) {
+const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform, url, resumeAt = 0, onProgress, onEnded, onStarted, style, pageCss }, ref) {
   const view = useRef<React.ComponentRef<typeof WebView>>(null)
   // The latest callbacks, for page messages and player events that arrive later.
-  const callbacks = useRef({ onProgress, onEnded })
+  const callbacks = useRef({ onProgress, onEnded, onStarted })
   useEffect(() => {
-    callbacks.current = { onProgress, onEnded }
+    callbacks.current = { onProgress, onEnded, onStarted }
   })
   const host = useMemo(() => hostOf(url), [url])
   const blockAds = useApp((s) => s.app?.settings.blockTwitchAds ?? true) && platform === 'twitch' && isTwitchLive(url)
@@ -224,6 +231,7 @@ const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform,
     }
     if (msg.__player === 'progress' && typeof msg.t === 'number' && typeof msg.d === 'number') callbacks.current.onProgress?.(msg.t, msg.d)
     else if (msg.__player === 'ended') callbacks.current.onEnded?.()
+    else if (msg.__player === 'started') callbacks.current.onStarted?.()
     else if (msg.__player === 'viewport') console.log(`[player] page viewport ${JSON.stringify(msg)}`)
     else if (msg.__twitchAds) {
       const m = msg.__twitchAds
@@ -277,7 +285,7 @@ const WebPlayer = forwardRef<PlayerHandle, Props>(function WebPlayer({ platform,
   )
 })
 
-const HlsPlayer = forwardRef<PlayerHandle, Props>(function HlsPlayer({ url, resumeAt = 0, onProgress, onEnded, style }, ref) {
+const HlsPlayer = forwardRef<PlayerHandle, Props>(function HlsPlayer({ url, resumeAt = 0, onProgress, onEnded, onStarted, style }, ref) {
   const videoView = useRef<VideoViewType>(null)
   const player = useVideoPlayer({ uri: url }, (p) => {
     p.timeUpdateEventInterval = 2
@@ -287,10 +295,16 @@ const HlsPlayer = forwardRef<PlayerHandle, Props>(function HlsPlayer({ url, resu
   })
   const { currentTime } = useEvent(player, 'timeUpdate', { currentTime: player.currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null })
   // The latest callbacks, for page messages and player events that arrive later.
-  const callbacks = useRef({ onProgress, onEnded })
+  const callbacks = useRef({ onProgress, onEnded, onStarted })
   useEffect(() => {
-    callbacks.current = { onProgress, onEnded }
+    callbacks.current = { onProgress, onEnded, onStarted }
   })
+  useEffect(() => {
+    const sub = player.addListener('playingChange', (e) => {
+      if (e.isPlaying) callbacks.current.onStarted?.()
+    })
+    return () => sub.remove()
+  }, [player])
 
   useEffect(() => {
     if (player.duration > 0) callbacks.current.onProgress?.(currentTime, player.duration)

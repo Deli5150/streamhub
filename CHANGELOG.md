@@ -2,6 +2,26 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.10]
+
+### New
+
+- **X posts open with their replies**, as in the X app: click (or tap) a post to see what it answers, the post itself and its replies; open a reply the same way. More replies load as you go.
+- **Replies beside photos and videos from X**: on the desktop a Replies button slides the post's replies in to the right of the photo or video; on phones the Replies button sits at the bottom right and the replies slide up from the bottom.
+- **⋯ menu on X photos and videos**: Download (desktop: choose where to save; phones: saved to your gallery), Copy link to post and Open on X.
+- **X channel pages show the account's banner.**
+- **Phones: Settings in sections.** Sync, Accounts, Notifications, Playback & casting, YouTube playlists, Appearance, Updates and Feedback each open their own page.
+
+### Changed
+
+- Combined channels: the buttons that switch between a channel's platforms on its page show each platform's logo instead of the channel name (desktop and phones).
+- Desktop: the platform buttons at the top of the live sidebar and the Channels panel show only the platform's logo, without the count.
+- Phones: streams start faster. Chat loads once the video is playing (it held the player up), the Twitch and Kick players are warmed up shortly after StreamHub opens, and live Kick streams play in the phone's own video player (about 1 second instead of 3).
+
+### Fixed
+
+- Phones: casting to an Apple TV stuck on a black loading screen. Apple TVs on current tvOS no longer play a video sent the old AirPlay way; StreamHub now uses AirPlay 2's. The Apple TV shows a new code to type in the first time. Past broadcasts cast to an Apple TV start from the beginning.
+
 ## [2.0.1-beta.9]
 
 ### New

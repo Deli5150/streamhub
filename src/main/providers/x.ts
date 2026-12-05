@@ -1,7 +1,7 @@
-import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type MediaItem, type XChatMessage, type XPost, type XTab } from '@shared/types'
+import { channelKey, type Channel, type ChannelAbout, type ChannelPageData, type ChatSendResult, type LiveInfo, type MediaItem, type XChatMessage, type XPost, type XPostDetail, type XTab } from '@shared/types'
 import { AuthError, browserUserAgent, getJson, getText, mapLimit, request, sessionFor, streamLines } from '../net'
 import { store } from '../store'
-import { parseFleetline, parseXBroadcasts, parseXChat, parseXOperations, parseXTimeline, type FleetVideo, type XOperation } from './parsers'
+import { parseFleetline, parseXBroadcasts, parseXChat, parseXOperations, parseXPostDetail, parseXTimeline, type FleetVideo, type XOperation } from './parsers'
 import { loginWindow, type Provider } from './types'
 
 // X (Twitter) has no free API for any of this, so StreamHub uses the same internal endpoints x.com's
@@ -169,8 +169,9 @@ export const x: Provider = {
   async getChannelPage(ch) {
     // Past broadcasts (the profile's Live tab) and videos (its Videos tab) fill the usual Past streams
     // and Videos tabs; posts, replies, reposts and photos are drawn by StreamHub (xTimeline).
-    const [streams, videos] = await Promise.all([pastBroadcasts(ch.id), videoPosts(ch.id)])
+    const [streams, videos, bannerUrl] = await Promise.all([pastBroadcasts(ch.id), videoPosts(ch.id), bannerFor(ch.id)])
     return {
+      bannerUrl,
       streams: streams.items,
       videos: videos.items,
       clips: [],
@@ -210,6 +211,9 @@ const TIMELINES = {
   live: 'UserLiveTimeline'
 } as const
 
+/** The other GraphQL operations StreamHub uses: an account (for its banner) and a post with its replies. */
+const OTHER_OPS = { user: 'UserByRestId', detail: 'TweetDetail' } as const
+
 /**
  * x.com's GraphQL operations, read from its main script: their query ids change with each release
  * of x.com. Read once per run, and again after a call stops working (a new release).
@@ -220,7 +224,7 @@ function loadOperations(): Promise<Record<string, XOperation>> {
     const home = await getText('x', 'https://x.com/home', { headers: { 'User-Agent': browserUserAgent() } })
     const main = home.match(/https:\/\/abs\.twimg\.com\/responsive-web\/client-web[\w-]*\/main\.[\w]+\.js/)?.[0]
     if (!main) throw new Error("x: couldn't find x.com's main script")
-    const found = parseXOperations(await getText('x', main), Object.values(TIMELINES))
+    const found = parseXOperations(await getText('x', main), [...Object.values(TIMELINES), ...Object.values(OTHER_OPS)])
     if (!Object.keys(found).length) throw new Error("x: x.com's main script has no profile timelines")
     return found
   })()
@@ -229,26 +233,76 @@ function loadOperations(): Promise<Record<string, XOperation>> {
 }
 
 /** A page of a profile timeline: the raw GraphQL answer. */
-async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId: string, cursor?: string, retried = false): Promise<unknown> {
+/** A GraphQL query by operation name (x.com's current query id, all its feature flags on). */
+async function graphql<T>(name: string, variables: Record<string, unknown>, retried = false): Promise<T> {
   const op = (await loadOperations())[name]
   if (!op) throw new Error(`x: ${name} isn't available`)
-  const variables = { userId, count: 20, includePromotedContent: false, withVoice: true, ...(cursor ? { cursor } : {}) }
   const on = (keys: string[]): string => encodeURIComponent(JSON.stringify(Object.fromEntries(keys.map((k) => [k, true]))))
-  let res: { data?: { user?: { result?: { timeline?: unknown } } }; errors?: Array<{ message?: string }> }
   try {
-    res = await xApi(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
+    return await xApi<T>(`/graphql/${op.queryId}/${name}?variables=${encodeURIComponent(JSON.stringify(variables))}&features=${on(op.features)}&fieldToggles=${on(op.fieldToggles)}`)
   } catch (e) {
     const message = (e as Error).message
     if (/HTTP 429/.test(message)) throw new Error('X is limiting how often StreamHub can read profiles. Try again in a few minutes.')
     // An old query id (x.com updated while StreamHub ran): read the new ones and try once more.
     if (retried || e instanceof AuthError || !/HTTP (400|404)/.test(message)) throw e
     operations = null
-    return timeline(name, userId, cursor, true)
+    return graphql<T>(name, variables, true)
   }
+}
+
+/** A page of a profile timeline: the raw GraphQL answer. */
+async function timeline(name: (typeof TIMELINES)[keyof typeof TIMELINES], userId: string, cursor?: string): Promise<unknown> {
+  const res = await graphql<{ data?: { user?: { result?: { timeline?: unknown } } }; errors?: Array<{ message?: string }> }>(name, {
+    userId,
+    count: 20,
+    includePromotedContent: false,
+    withVoice: true,
+    ...(cursor ? { cursor } : {})
+  })
   // An answer without the timeline (X refused, or the account is protected or suspended) is an error,
   // never a profile with nothing on it.
   if (!res.data?.user?.result?.timeline) throw new Error(res.errors?.[0]?.message || "X didn't return this profile")
   return res
+}
+
+/** An account's banner (the wide image across the top of its profile), kept for the run. */
+const banners = new Map<string, Promise<string | undefined>>()
+function bannerFor(userId: string): Promise<string | undefined> {
+  let hit = banners.get(userId)
+  if (!hit) {
+    hit = graphql<{ data?: { user?: { result?: { banner?: { image_url?: string }; legacy?: { profile_banner_url?: string } } } } }>(OTHER_OPS.user, {
+      userId,
+      withSafetyModeUserFields: true
+    })
+      .then((r) => {
+        const url = r.data?.user?.result?.banner?.image_url || r.data?.user?.result?.legacy?.profile_banner_url
+        return url ? `${url}/1500x500` : undefined
+      })
+      .catch(() => {
+        banners.delete(userId)
+        return undefined
+      })
+    banners.set(userId, hit)
+  }
+  return hit
+}
+
+/**
+ * A post with its replies, as x.com's post page shows it: the posts it answers (oldest first), the
+ * post, then the replies (each conversation's posts share a `thread`). `cursor`: more replies.
+ */
+export async function xPostDetail(id: string, cursor?: string): Promise<XPostDetail> {
+  const res = await graphql<unknown>(OTHER_OPS.detail, {
+    focalTweetId: id,
+    with_rux_injections: false,
+    includePromotedContent: false,
+    withCommunity: true,
+    withQuickPromoteEligibilityTweetFields: false,
+    withBirdwatchNotes: false,
+    withVoice: true,
+    ...(cursor ? { cursor, referrer: 'tweet' } : {})
+  })
+  return parseXPostDetail(res, id)
 }
 
 const ago = (iso?: string): string | undefined => {

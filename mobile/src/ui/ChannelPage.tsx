@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { Stack, router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { PLATFORM_LABEL, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type XMedia, type XPost, type XTab } from '@shared/types'
+import { PLATFORM_LABEL, X_TABS, type Channel, type ChannelPageData, type ChannelPlaylist, type LiveInfo, type MediaCategory, type MediaItem, type Platform, type XPost, type XTab } from '@shared/types'
 import { channelPageUrl } from '@shared/urls'
 import { useChannelBrowse } from '../../../src/renderer/src/lib/channelBrowse'
 import { groupOf } from '../../../src/renderer/src/lib/combined'
@@ -14,7 +14,7 @@ import { addToQueue, useQueue } from '../lib/queue'
 import { actions, useApp } from '../lib/hub'
 import { progressFraction, progressKey, resumePosition, savedVideo, useVodProgress } from '../lib/ui'
 import { openChannel, openChannelMenu } from './channelMenu'
-import { Avatar, Button, centered, Chip, EmptyState, IconButton, Thumbnail } from './components'
+import { Avatar, Button, centered, Chip, EmptyState, IconButton, PlatformChip, Thumbnail } from './components'
 import { Icon } from './Icon'
 import { showMenu } from './Menu'
 import { useAutoPip, useLayoutWindow, usePipActive } from './pip'
@@ -22,7 +22,7 @@ import { Player, type PlayerHandle } from './Player'
 import { FloatingButton, HomeButton, VideoNav } from './HomeButton'
 import { CastButton } from './CastButton'
 import { ShortsViewer } from './ShortsViewer'
-import { PhotoViewer, XPhotoCell, XPostCard, photoTiles, postKey, useXTimeline, type XPhotoTile } from './XPosts'
+import { XPhotoCell, XPhotoOverlay, XPostCard, XPostScreen, XRepliesSheet, photoTiles, postKey, showMediaMenu, useXTimeline, type XMediaItem, type XPhotoTile } from './XPosts'
 import { PLATFORM_COLOR, displayFont, errorMessage, useColors } from './theme'
 
 // A channel's page (the desktop's ChannelPage): banner, past streams / uploads / clips in tabs, and
@@ -74,7 +74,11 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
   const xTab = isXTab(tab) ? tab : null
   const mediaTab: MediaCategory = isXTab(tab) ? 'streams' : tab
   const xt = useXTimeline(channel.key, xTab)
-  const [photoView, setPhotoView] = useState<{ photos: XMedia[]; index: number } | null>(null)
+  const [photoView, setPhotoView] = useState<{ items: XMediaItem[]; index: number } | null>(null)
+  // X: posts opened on their own (newest last), and the post whose replies slide up from the bottom.
+  const [postStack, setPostStack] = useState<string[]>([])
+  const [repliesFor, setRepliesFor] = useState<string | null>(null)
+  const xVideo = channel.platform === 'x' && playing?.kind === 'video'
   const player = useRef<PlayerHandle>(null)
   useAutoPip(Boolean(playing))
   // Turned sideways while a video plays, the video fills the screen (16:9 at the full width would be
@@ -142,7 +146,7 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
     // Once, when the channel's page arrives (the first tab depends on what it has).
     if (page.hasVideos && page.videos.length > 0) setTab('videos')
     else if (page.clipsLabel && page.clips.length > 0) setTab('clips')
-  }, [page])
+  }, [page, channel.platform])
 
   // Guards against asking twice while a batch is on its way (state updates land a frame later).
   const loadingRef = useRef(false)
@@ -270,6 +274,17 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
         <Text numberOfLines={2} style={{ color: c.fg, fontWeight: '600', flex: 1 }}>
           {playing.title}
         </Text>
+        {xVideo ? (
+          <>
+            {/* X: the post's replies (a sheet from the bottom) and Download / Copy link / Open on X. */}
+            <IconButton icon="chatbubble-outline" label="Replies" onPress={() => setRepliesFor(playing.id)} />
+            <IconButton
+              icon="ellipsis-horizontal"
+              label="More"
+              onPress={() => showMediaMenu({ media: { type: 'video', url: playing.thumbnail ?? '', videoUrl: playing.playUrl }, postId: playing.id })}
+            />
+          </>
+        ) : null}
         <CastButton />
         <IconButton icon="albums-outline" label="Picture in picture" onPress={() => player.current?.pip()} />
         <IconButton
@@ -327,11 +342,10 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
         {members.length >= 2 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {members.map((m) => (
-              <Chip
+              <PlatformChip
                 key={m.key}
-                label={m.displayName}
+                platform={m.platform}
                 active={m.key === channel.key}
-                color={PLATFORM_COLOR[m.platform]}
                 onPress={() => m.key !== channel.key && router.replace({ pathname: '/watch/[key]', params: { key: m.key, offline: '1' } })}
               />
             ))}
@@ -414,9 +428,16 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
 
   const cols = xTab === 'photos' ? columns + 1 : xTab ? 1 : portrait ? columns + 1 : columns
   // An X post's video plays in the player at the top, like the channel's other videos.
-  const playPostVideo = (post: XPost, m: XMedia): void =>
-    setPlaying({ id: post.id, kind: 'video', title: post.text || 'Video', thumbnail: m.url, playUrl: m.videoUrl, publishedAt: post.createdAt })
-  const xPhotos = xTab === 'photos' ? (items as XPhotoTile[]).map((t) => t.media) : []
+  // An X photo opens full screen; a video plays in the player at the top (over any opened post).
+  const openXMedia = (items: XMediaItem[], index: number): void => {
+    const it = items[index]
+    if (!it) return
+    if (it.media.type === 'photo') return setPhotoView({ items, index })
+    setPostStack([])
+    setPlaying({ id: it.postId, kind: 'video', title: it.post?.text || 'Video', thumbnail: it.media.url, playUrl: it.media.videoUrl, publishedAt: it.post?.createdAt })
+  }
+  const openPost = (id: string): void => setPostStack((st) => [...st, id])
+  const xPhotos: XMediaItem[] = xTab === 'photos' ? (items as XPhotoTile[]) : []
   return (
     <View style={{ flex: 1, backgroundColor: inPip ? '#000' : c.bg }}>
       {/* iPhone's swipe-back would leave the channel too; while a video plays, back closes it instead. */}
@@ -433,14 +454,14 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           keyExtractor={(m) => ('photoKey' in m ? m.photoKey : 'author' in m ? `post:${postKey(m)}` : 'kind' in m ? `${m.kind}:${m.id}` : `playlist:${m.id}`)}
           renderItem={({ item, index }) =>
             'photoKey' in item ? (
-              <XPhotoCell tile={item} onPress={(i) => setPhotoView({ photos: xPhotos, index: i })} />
+              <XPhotoCell tile={item} onPress={(i) => setPhotoView({ items: xPhotos, index: i })} />
             ) : 'author' in item ? (
               <XPostCard
                 post={item}
                 joinsNext={Boolean(item.thread && (items[index + 1] as XPost | undefined)?.thread === item.thread)}
                 joinsPrev={Boolean(item.thread && (items[index - 1] as XPost | undefined)?.thread === item.thread)}
-                onPhoto={(photos, i) => setPhotoView({ photos, index: i })}
-                onVideo={playPostVideo}
+                onOpen={openPost}
+                onMedia={openXMedia}
               />
             ) : 'kind' in item ? (
               <MediaCard item={item} platform={channel.platform} portrait={portrait} onPlay={play} onMenu={videoMenu} />
@@ -500,7 +521,11 @@ export function ChannelPage({ channel, live }: { channel: Channel; live?: LiveIn
           </>
         )}
       </View>
-      {photoView ? <PhotoViewer photos={photoView.photos} index={photoView.index} onClose={() => setPhotoView(null)} /> : null}
+      {postStack.length ? (
+        <XPostScreen key={postStack[postStack.length - 1]} id={postStack[postStack.length - 1]} onBack={() => setPostStack((st) => st.slice(0, -1))} onOpen={openPost} onMedia={openXMedia} />
+      ) : null}
+      {photoView ? <XPhotoOverlay items={photoView.items} index={photoView.index} onClose={() => setPhotoView(null)} onReplies={setRepliesFor} /> : null}
+      {repliesFor ? <XRepliesSheet key={repliesFor} postId={repliesFor} onClose={() => setRepliesFor(null)} onOpen={openPost} /> : null}
       {short ? (
         <ShortsViewer
           channel={channel}

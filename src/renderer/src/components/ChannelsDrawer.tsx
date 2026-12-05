@@ -120,7 +120,6 @@ function FollowedChannelsPanel({ onOpenMenu, onPicked }: { onOpenMenu: ReturnTyp
         <div ref={wheelRow} className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
           <button className={pill(filter === 'all', '')} onClick={() => setFilter('all')} title={`All platforms (${channels.length})`}>
             <LayersIcon className="size-4 shrink-0 text-primary" strokeWidth={2.5} />
-            <span className="text-small text-secondary tabular-nums">{channels.length}</span>
           </button>
           {PLATFORM_ORDER.map((p) => {
             const meta = PLATFORM_META[p]
@@ -132,9 +131,9 @@ function FollowedChannelsPanel({ onOpenMenu, onPicked }: { onOpenMenu: ReturnTyp
                 onClick={() => setFilter(p)}
                 disabled={grouped[p].length === 0}
                 title={`${meta.label} (${grouped[p].length})`}
+                aria-label={`${meta.label}, ${grouped[p].length} channels`}
               >
                 <meta.Icon className={`${meta.iconClass} shrink-0 ${active ? 'text-white' : 'text-primary'}`} strokeWidth={2.5} />
-                <span className={`text-small tabular-nums ${active ? 'text-white' : 'text-secondary'}`}>{grouped[p].length}</span>
               </button>
             )
           })}
