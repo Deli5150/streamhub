@@ -107,7 +107,10 @@ export const useUi = create<UiState>((set) => ({
   go: (view) => set((s) => ({ view, ...persistCollapsed(sidebarFor(view, s.multi.length)) })),
   addToMulti: (key) =>
     set((s) => {
-      const multi = s.multi.includes(key) ? s.multi : [...s.multi, key].slice(-MAX_MULTI)
+      // Starting multi-view from a stream you're watching keeps that stream in it, beside the new one.
+      const watching = s.view.kind === 'watch' && !s.view.offline && s.app?.live[s.view.key] ? s.view.key : null
+      const base = s.multi.length === 0 && watching && watching !== key ? [watching] : s.multi
+      const multi = base.includes(key) ? base : [...base, key].slice(-MAX_MULTI)
       const view: View = { kind: 'multi' }
       return { multi, focused: s.focused && multi.includes(s.focused) ? s.focused : key, view, ...persistCollapsed(sidebarFor(view, multi.length)) }
     }),

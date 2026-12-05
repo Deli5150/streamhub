@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.12]
+
+### Changed
+
+- Desktop: starting multi-view from a stream you're watching (Add to multi-view on another live channel) keeps that stream in it, beside the channel you added.
+
 ## [2.0.1-beta.11]
 
 ### Changed

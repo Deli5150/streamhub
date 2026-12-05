@@ -45,3 +45,28 @@ describe('sidebar on navigation', () => {
     expect(ui().collapsed).toBe(true)
   })
 })
+
+describe('starting multi-view from a stream', () => {
+  it('keeps the stream you are watching beside the one you add', async () => {
+    const { useUi } = await import('../src/renderer/src/store')
+    const ui = (): ReturnType<typeof useUi.getState> => useUi.getState()
+    const live = { 'twitch:a': {}, 'kick:b': {}, 'youtube:c': {} } as never
+    ui().set({ multi: [], app: { live } as never })
+
+    ui().go({ kind: 'watch', key: 'twitch:a' })
+    ui().addToMulti('kick:b')
+    expect(ui().multi).toEqual(['twitch:a', 'kick:b'])
+    expect(ui().view).toEqual({ kind: 'multi' })
+
+    // Already running: adding from another stream only adds the new one.
+    ui().go({ kind: 'watch', key: 'youtube:c' })
+    ui().addToMulti('twitch:a')
+    expect(ui().multi).toEqual(['twitch:a', 'kick:b'])
+
+    // Not watching anything live: just the chosen stream.
+    ui().set({ multi: [] })
+    ui().go({ kind: 'home' })
+    ui().addToMulti('kick:b')
+    expect(ui().multi).toEqual(['kick:b'])
+  })
+})
