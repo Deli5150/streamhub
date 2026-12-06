@@ -6,6 +6,7 @@ import { getSettings, SHORTCUT_DEFAULTS } from './settings'
 import { AuthError, sessionFor } from './net'
 import { recoverSession } from './sessionKeeper'
 import { store } from './store'
+import { youtubeCanChat } from './googleAuth'
 import { startSync, syncStatus } from './sync'
 import { updateStatus } from './updater'
 import { getChannelPage as cachedChannelPage, startPreloading, type LoadPage } from './channelPages'
@@ -17,7 +18,6 @@ import { twitch } from './providers/twitch'
 import type { Provider } from './providers/types'
 import { youtube } from './providers/youtube'
 import { x, xTimeline } from './providers/x'
-import { recheckYouTubeChat, signOutYouTubeWeb, watchYouTubeWeb, youtubeChatStatus } from './youtubeWeb'
 
 const providers: Record<Platform, Provider> = { twitch, youtube, kick, rumble, x }
 const FOLLOWS_REFRESH_MS = 30 * 60_000
@@ -27,6 +27,23 @@ const LIVE_CACHE_MAX_AGE_MS = 15 * 60_000
 
 let live: Record<string, LiveInfo> = {}
 const errors: Partial<Record<Platform, string>> = {}
+/**
+ * YouTube: why chat messages can't go out as the account under Accounts (StreamHub's chat box sends
+ * them as that account; YouTube's own chat page isn't signed in, since Google refuses sign-ins inside
+ * apps). Checked at launch and whenever YouTube signs in or syncs, so a re-sync covers chat too.
+ */
+let youtubeChatError: string | undefined
+
+async function checkYouTubeChat(): Promise<void> {
+  const before = youtubeChatError
+  if (!providers.youtube.isConnected()) youtubeChatError = undefined
+  else {
+    const can = await youtubeCanChat()
+    // Couldn't be checked (offline): keep what was known.
+    if (can !== null) youtubeChatError = can ? undefined : 'This YouTube sign-in can only read, so chat messages can’t be sent as you. Reconnect YouTube to chat.'
+  }
+  if (youtubeChatError !== before) emit()
+}
 const syncing = new Set<Platform>()
 const lastPoll: Partial<Record<Platform, number>> = {}
 /** Platforms whose last live check was a quick follow-up (see liveIsPartial), so it isn't repeated. */
@@ -83,7 +100,7 @@ export function state(): AppState {
       connected: providers[p].isConnected(),
       username: providers[p].username(),
       error: expired.has(p) ? EXPIRED : errors[p],
-      ...(p === 'youtube' && providers.youtube.isConnected() ? { chatSignedIn: youtubeChatStatus().signedIn, chatError: youtubeChatStatus().error } : {})
+      ...(p === 'youtube' && youtubeChatError ? { chatError: youtubeChatError } : {})
     }))
   }
 }
@@ -261,9 +278,9 @@ const followsStale = (p: Platform): boolean => {
 const loadPage: LoadPage = (ch, opts) => providers[ch.platform].getChannelPage(ch, opts)
 
 export function start(window: BrowserWindow): void {
-  watchYouTubeWeb(emit)
   win = window
   if (timer) return void emit()
+  void checkYouTubeChat()
   startPreloading(channels, (p) => providers[p].isConnected(), loadPage)
   // Show the last known live status straight away; fresh status replaces it within seconds.
   const cached = store.get('liveCache')
@@ -298,8 +315,7 @@ export const actions = {
     // the sign-in window closes before the user can sign in again. (YouTube signs in with Google OAuth.)
     if (expired.has(p) && p !== 'youtube') await sessionFor(p).clearStorageData().catch(() => undefined)
     await providers[p].login()
-    // Another Google account under Accounts: chat has to match it.
-    if (p === 'youtube') await recheckYouTubeChat()
+    if (p === 'youtube') void checkYouTubeChat()
     delete errors[p]
     expired.delete(p)
     delete syncFailures[p]
@@ -309,8 +325,6 @@ export const actions = {
 
   async logout(p: Platform) {
     await providers[p].logout()
-    // YouTube's chat sign-in goes with it.
-    if (p === 'youtube') await signOutYouTubeWeb()
     store.set('follows', { ...store.get('follows'), [p]: [] })
     const { [p]: _, ...synced } = store.get('followsSyncedAt')
     store.set('followsSyncedAt', synced)
@@ -321,7 +335,7 @@ export const actions = {
   },
 
   async refresh() {
-    await Promise.all([...PLATFORMS.map((p) => syncFollows(p)), recheckYouTubeChat()])
+    await Promise.all([...PLATFORMS.map((p) => syncFollows(p)), checkYouTubeChat()])
   },
 
   /** Saved copy straight away when there is one (see channelPages.ts); `fresh` waits for the site. */

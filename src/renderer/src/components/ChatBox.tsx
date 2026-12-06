@@ -66,6 +66,11 @@ export function ChatBox({
   onUseOwn(): void
 }): React.JSX.Element {
   const meta = PLATFORM_META[target.platform]
+  // YouTube: messages go out as the account under Accounts (the one your subscriptions sync from).
+  const youtubeAs = useUi((s) => {
+    const a = s.app?.accounts.find((x) => x.platform === 'youtube')
+    return target.platform === 'youtube' && a?.connected && !a.chatError && a.username && a.username !== 'Signed in' ? a.username : null
+  })
   const connected = useUi((s) => s.app?.accounts.some((a) => a.platform === target.platform && a.connected) ?? false)
   const [text, setText] = useState('')
   const [error, setError] = useState<{ text: string; reconnect?: boolean } | null>(null)
@@ -246,7 +251,7 @@ export function ChatBox({
                 send()
               }
             }}
-            placeholder={`Chat on ${meta.label}…`}
+            placeholder={youtubeAs ? `Chat as ${youtubeAs}…` : `Chat on ${meta.label}…`}
             maxLength={500}
             className="max-h-32 min-w-0 flex-1 resize-none bg-transparent px-3 py-1.5 text-regular leading-snug text-primary outline-none placeholder:text-tertiary"
           />

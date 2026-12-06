@@ -160,6 +160,8 @@ export interface GoogleAccount {
   fetch(url: string, init?: RequestInit): Promise<Response>
   /** GET a Google API URL as JSON. */
   get<T>(url: string): Promise<T>
+  /** What the sign-in is allowed to do (its OAuth scopes), as Google has it now. */
+  scopes(): Promise<string[]>
 }
 
 /** One Google sign-in, for one purpose (scope). */
@@ -239,6 +241,13 @@ export function googleAccount({ scope, secretKey, label, errorPrefix }: AccountO
 
     fetch: authFetch,
 
+    async scopes() {
+      const res = await net.fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(await accessToken())}`)
+      if (!res.ok) throw new Error(`${errorPrefix}: couldn't check the sign-in (HTTP ${res.status})`)
+      const info = (await res.json()) as { scope?: string }
+      return (info.scope ?? '').split(' ').filter(Boolean)
+    },
+
     async get<T>(url: string): Promise<T> {
       const res = await authFetch(url, { headers: { Accept: 'application/json' } })
       if (!res.ok) {
@@ -260,6 +269,16 @@ export const googleSignIn = youtubeAccount.signIn
 export const googleSignOut = youtubeAccount.signOut
 export const googleGet = youtubeAccount.get
 export const googleFetch = youtubeAccount.fetch
+
+/**
+ * Whether the YouTube sign-in can send live chat messages: full YouTube access (or the youtube.force-ssl
+ * one). Sign-ins from before 1.0.11 could only read; null when it couldn't be checked.
+ */
+export async function youtubeCanChat(): Promise<boolean | null> {
+  const scopes = await youtubeAccount.scopes().catch(() => null)
+  if (!scopes) return null
+  return scopes.some((s) => s === 'https://www.googleapis.com/auth/youtube' || s === 'https://www.googleapis.com/auth/youtube.force-ssl')
+}
 
 async function tokenRequest(
   params: Record<string, string>,

@@ -11,7 +11,6 @@ function subscribe<T>(channel: string, cb: (v: T) => void): () => void {
 const api: Api = {
   getState: () => ipcRenderer.invoke('state'),
   login: (p) => ipcRenderer.invoke('login', p),
-  signInYouTubeChat: () => ipcRenderer.invoke('youtube-chat-sign-in'),
   logout: (p) => ipcRenderer.invoke('logout', p),
   refresh: () => ipcRenderer.invoke('refresh'),
   getChannelPage: (key) => ipcRenderer.invoke('channel-page', key),

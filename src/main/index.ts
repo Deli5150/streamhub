@@ -18,7 +18,6 @@ import { guardFullScreen, playerClosed, setAppFullScreen, windowOf } from './ful
 import { closePip, openPip, registerPipControls, setPipRenderer, setupAutoPip } from './pip'
 import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
-import { isYouTubeSignInUrl, signInYouTubeWeb } from './youtubeWeb'
 import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
 import { installTwitchAdFilter, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages, xPostDetail } from './providers/x'
@@ -172,18 +171,8 @@ app.on('web-contents-created', (_, contents) => {
   })
   if (contents.getType() === 'webview') {
     contents.setWindowOpenHandler(({ url }) => {
-      // YouTube's chat "Sign in": this computer's youtube.com sign-in, then the chat reloads signed in.
-      if (contents.session === sessionFor('youtube') && isYouTubeSignInUrl(url)) {
-        void signInYouTubeWeb().then((s) => s.signedIn && !contents.isDestroyed() && contents.reload())
-        return { action: 'deny' }
-      }
       if (/^https?:/.test(url)) shell.openExternal(url)
       return { action: 'deny' }
-    })
-    contents.on('will-navigate', (e, url) => {
-      if (contents.session !== sessionFor('youtube') || !isYouTubeSignInUrl(url)) return
-      e.preventDefault()
-      void signInYouTubeWeb().then((s) => s.signedIn && !contents.isDestroyed() && contents.reload())
     })
   }
 })
@@ -198,7 +187,6 @@ const isChatTarget = (t: unknown): t is ChatTarget => {
 function registerIpc(): void {
   ipcMain.handle('state', () => state())
   ipcMain.handle('login', (_, p) => isPlatform(p) && actions.login(p))
-  ipcMain.handle('youtube-chat-sign-in', () => signInYouTubeWeb())
   ipcMain.handle('logout', (_, p) => isPlatform(p) && actions.logout(p))
   ipcMain.handle('refresh', () => actions.refresh())
   ipcMain.handle('channel-page', (_, key: string) => actions.getChannelPage(String(key)))

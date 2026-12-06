@@ -7,7 +7,7 @@ import { Button, Field, FieldGroup } from './ui'
 
 const HOW: Record<Platform, string> = {
   twitch: 'Sign in to twitch.tv in a window. The channels you follow are read from your Following page — no developer keys required.',
-  youtube: 'Sign in with Google in your web browser. Your subscriptions are read from YouTube, live chat messages are sent as you, and you can return to StreamHub when the browser says you’re signed in.',
+  youtube: 'Sign in with Google in your web browser. Your subscriptions are read from YouTube and you chat in YouTube streams as this account, so syncing or reconnecting here keeps both up to date. You can return to StreamHub when the browser says you’re signed in.',
   kick: 'Sign in on kick.com in a window. Your followed channels are read from that session.',
   rumble: 'Sign in on rumble.com in a window. The channels you follow are read from that session.',
   x: 'Sign in on x.com in a window. Everyone you follow on X is listed, and their live broadcasts show up here with their chat.'
@@ -51,13 +51,6 @@ function AccountCard({ account: a, syncing, count }: { account: AccountInfo; syn
     }
   }
   const shownError = error ?? a.error ?? a.chatError
-  // YouTube: its chat signs in on youtube.com, as the same account (main/youtubeWeb.ts).
-  const chatOut = a.platform === 'youtube' && a.connected && a.chatSignedIn === false
-  const signInChat = (): Promise<void> =>
-    run(async () => {
-      const r = await window.api.signInYouTubeChat()
-      if (r.error) throw new Error(r.error)
-    })
 
   return (
     <FieldGroup>
@@ -71,7 +64,7 @@ function AccountCard({ account: a, syncing, count }: { account: AccountInfo; syn
         description={
           a.connected
             ? `${a.username && a.username !== 'Signed in' ? `Connected as ${a.username}` : 'Connected'} · ${count} ${count === 1 ? 'channel' : 'channels'}${
-                a.chatSignedIn === undefined ? '' : a.chatSignedIn ? ' · Chat signed in' : ' · Chat not signed in'
+                a.platform === 'youtube' && !a.chatError ? ' · Chat connected' : ''
               }`
             : 'Not connected'
         }
@@ -85,15 +78,9 @@ function AccountCard({ account: a, syncing, count }: { account: AccountInfo; syn
               {syncing ? <Loader2Icon className="size-3.5 animate-spin" /> : <RefreshCwIcon className="size-3.5" />}
               {syncing ? 'Syncing…' : 'Sync following'}
             </Button>
-            {a.error && (
+            {(a.error || a.chatError) && (
               <Button variant="accent" onClick={() => run(() => window.api.login(a.platform))} disabled={busy}>
                 Reconnect
-              </Button>
-            )}
-            {chatOut && !a.error && (
-              <Button variant="accent" onClick={() => void signInChat()} disabled={busy} title="Sign YouTube's chat in on this computer, with the same account">
-                {busy ? <Loader2Icon className="size-3.5 animate-spin" /> : <RefreshCwIcon className="size-3.5" />}
-                {busy ? 'Sign-in window open…' : 'Reconnect chat'}
               </Button>
             )}
             <Button variant="filled" onClick={() => run(() => window.api.logout(a.platform))} disabled={busy}>

@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.16]
+
+### Changed
+
+- **YouTube chat goes with your YouTube account under Accounts.** Google doesn't allow signing in to youtube.com inside StreamHub, so 2.0.1-beta.15's Reconnect chat is gone. Messages you send in YouTube chats go out as the account your subscriptions sync from (the chat box says "Chat as …"), and syncing or reconnecting YouTube checks chat too: the YouTube card shows "Chat connected", or Reconnect when the sign-in can't send messages. YouTube's chat page itself shows signed out, so members-only chat isn't shown.
+
 ## [2.0.1-beta.15]
 
 ### Fixed
