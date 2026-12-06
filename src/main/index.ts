@@ -171,11 +171,30 @@ app.on('web-contents-created', (_, contents) => {
   })
   if (contents.getType() === 'webview') {
     contents.setWindowOpenHandler(({ url }) => {
+      if (openYouTubeChatInBrowser(contents, url)) return { action: 'deny' }
       if (/^https?:/.test(url)) shell.openExternal(url)
       return { action: 'deny' }
     })
+    contents.on('will-navigate', (e, url) => {
+      if (openYouTubeChatInBrowser(contents, url)) e.preventDefault()
+    })
   }
 })
+
+/**
+ * YouTube's chat page in StreamHub isn't signed in (Google refuses sign-ins inside apps), so what
+ * needs it there (voting in a poll, the page's own chat box) leads to Google's sign-in. Instead, the
+ * stream's chat opens in the browser, which is signed in, to vote or chat there. True if handled.
+ */
+function openYouTubeChatInBrowser(contents: Electron.WebContents, url: string): boolean {
+  if (!/^https:\/\/(accounts\.google\.com\/|(www\.|m\.)?youtube\.com\/signin)/.test(url)) return false
+  const page = contents.getURL()
+  if (!/^https:\/\/www\.youtube\.com\/live_chat/.test(page)) return false
+  const v = new URL(page).searchParams.get('v')
+  if (!v || !/^[\w-]{11}$/.test(v)) return false
+  void shell.openExternal(`https://www.youtube.com/live_chat?is_popout=1&v=${v}`)
+  return true
+}
 
 const isPlatform = (p: unknown): p is Platform => PLATFORMS.includes(p as Platform)
 const ID = /^[\w.-]{1,64}$/

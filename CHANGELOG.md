@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.17]
+
+### Fixed
+
+- **YouTube live streams that stop by themselves restart.** A live YouTube stream whose picture freezes for 20 seconds, shows an error or drops into "ended" reloads, and YouTube's "Video paused. Continue watching?" is answered for you. Streams you pause stay paused.
+- **Voting in YouTube chat polls**: YouTube's chat in StreamHub isn't signed in (Google doesn't allow it inside apps), so choosing a poll option used to open Google's sign-in in your browser. It now opens the stream's chat in your browser, where you're signed in, to vote there.
+
 ## [2.0.1-beta.16]
 
 ### Changed

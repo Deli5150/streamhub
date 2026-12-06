@@ -140,6 +140,55 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
     return () => clearInterval(timer)
   }, [ready, twitchLive, inPip])
 
+  // Live YouTube (the player's own getVideoData().isLive): the player sometimes stops on its own (frozen picture, an error screen, the stream
+  // dropping into "ended", or YouTube's "Video paused. Continue watching?"). Checked every 5 seconds:
+  // the prompt is answered, and a live player that froze for 20 seconds, errored or ended reloads.
+  // A stream you paused stays paused, and reloads stop after 3 in a row that don't get it moving
+  // (the stream really ended, or YouTube won't play it).
+  const youtubeEmbed = platform === 'youtube' && /^https:\/\/www\.youtube\.com\/embed\//.test(src)
+  useEffect(() => {
+    if (!ready || !youtubeEmbed || inPip) return
+    const el = ref.current
+    let lastReload = 0
+    let failedReloads = 0
+    const timer = setInterval(async () => {
+      const r = (await el
+        ?.executeJavaScript(
+          `(() => {
+            const p = document.querySelector('.html5-video-player')
+            const live = p && ((typeof p.getVideoData === 'function' && p.getVideoData()?.isLive) || p.classList.contains('ytp-livebadge-color'))
+            if (!live) return null
+            const v = document.querySelector('video')
+            const prompt = [...document.querySelectorAll('yt-confirm-dialog-renderer, .ytp-confirm-dialog, tp-yt-paper-dialog, [role="dialog"]')]
+              .find((d) => d.offsetParent !== null && /continue watching|still watching/i.test(d.textContent || ''))
+            if (prompt) {
+              const yes = [...prompt.querySelectorAll('button, [role="button"]')].find((b) => /^(yes|continue)/i.test((b.textContent || '').trim()))
+              ;(yes || prompt.querySelector('button'))?.click()
+              v?.play().catch(() => {})
+              window.__shStall = null
+              return 'continued'
+            }
+            const error = document.querySelector('.ytp-error')
+            if (error && error.offsetParent !== null) return 'showed an error'
+            if (p.classList.contains('ended-mode') || v?.ended) return 'ended'
+            if (!v || v.paused) { window.__shStall = null; return null }
+            const s = window.__shStall
+            if (!s || s.t !== v.currentTime) { window.__shStall = { t: v.currentTime, at: Date.now() }; return s ? 'playing' : null }
+            return Date.now() - s.at > 20000 ? 'froze' : null
+          })()`
+        )
+        .catch(() => null)) as string | null
+      if (r === 'playing') failedReloads = 0
+      if (!r || r === 'playing' || r === 'continued') return
+      if (Date.now() - lastReload < 30_000 || failedReloads >= 3) return
+      console.log(`[youtube] live player ${r}; reloading it`)
+      lastReload = Date.now()
+      failedReloads++
+      ref.current?.reload()
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [ready, youtubeEmbed, inPip])
+
   // VOD playback: once the main video has metadata, seek to the resume point and make sure it's
   // playing (leaving mute to the player: unmuting Twitch's VOD/clip player from a script stalls it); after that, report progress every 5 seconds. Some embeds (Rumble) only start
   // from a click on their play overlay, so if nothing has started after a few seconds we click the
