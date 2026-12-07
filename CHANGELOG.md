@@ -2,6 +2,37 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1]
+
+Everything from the 2.0.1 betas (2.0.1-beta.1 to 2.0.1-beta.18), for everyone.
+
+### New
+
+- **X (Twitter)**, a fifth platform, on the desktop, the phones and Steam Big Picture. Sign in on x.com and everyone you follow there is listed. Their live broadcasts show up like any other stream, with title, viewers and go-live notifications, and play in StreamHub's player, picture in picture, Multi-View and on a TV, with X's chat beside them, read and sent as you.
+- **X channel pages**: Posts, Replies, Reposts, Videos and Photos tabs, the account's banner, and Past streams when the account has broadcast replays. Posts show their photos, videos, quotes and counts. Click or tap a post to open it with its replies, as in the X app. Photos and videos from X have a Replies button and a ⋯ menu with Download, Copy link to post and Open on X.
+- **Links in a stream's description open inside StreamHub**, in a panel in front of the chat, so the stream keeps playing beside them. Drag its left edge to resize it (double-click to reset). Turn it off in Settings → Playback → Open description links in StreamHub.
+- **Mentioned streamers open in StreamHub**: the Mentioned and Streaming together channels under a Twitch stream open in the app, even ones you don't follow, with a **Follow** option that follows them on Twitch.
+- **Reload stream**, for when a stream stops or freezes. Live YouTube streams that freeze, show an error or stop by themselves now also reload on their own, and YouTube's "Continue watching?" is answered for you.
+- Steam Big Picture: **Sign in with phone** for YouTube. Scan the QR code and approve on your phone.
+- Phones: **Live now** is a grid of large cards, and **Settings** is split into sections that each open their own page.
+
+### Changed
+
+- **A tidier row under the stream** (desktop). Show/hide chat and Open on the platform stay; Follow, Add to multi-view, Save for later, Cast to a TV, Picture in Picture, Theater mode, go-live alerts and Reload stream are in the **⋯** menu beside them.
+- **YouTube chat goes with your YouTube account under Accounts** (desktop). Google doesn't allow signing in to youtube.com inside apps, so messages you send go out as the account your subscriptions sync from (the chat box says "Chat as …"). The YouTube card shows "Chat connected", or Reconnect when the sign-in can't send messages, and syncing YouTube checks chat too. Voting in a YouTube chat poll opens that stream's chat in your browser.
+- Starting multi-view while watching a stream keeps that stream in it, beside the channel you added.
+- Platform buttons and tabs show each platform's logo instead of its name, and the sidebar's platform buttons scroll sideways with the mouse wheel.
+- Phones: streams start faster (chat loads once the video plays, the Twitch and Kick players are warmed up early, and live Kick plays in the phone's own player).
+
+### Fixed
+
+- **Every channel you follow shows up.** YouTube's alphabetical list skipped some subscriptions; StreamHub now reads them in YouTube's own order. Follow lists on every platform drop repeated channels.
+- **Rumble follows** stopped showing after Rumble changed its pages and sign-in. StreamHub reads them from Rumble's Followed Channels page and offers **Sign in again** if Rumble signed you out. A platform with no follows is checked again after 2 minutes instead of 30.
+- YouTube chat no longer reports a problem with your cookies: Sync with Google stopped carrying the YouTube website sign-in between devices.
+- X channel pages showing nothing or 0 videos: pages load when opened, and StreamHub says when X asks to wait.
+- Phones: casting to an Apple TV stuck on a black loading screen (now uses AirPlay 2).
+- Steam: Sync with Google stopped working after switching between Desktop Mode and Game Mode, and Steam's on-screen keyboard typed letters two or three times.
+
 ## [2.0.1-beta.18]
 
 ### Changed
