@@ -24,46 +24,7 @@ export function CastButton({
 }): React.JSX.Element {
   const device = useCast((s) => s.device);
   const [open, setOpen] = useState(false);
-  const [devices, setDevices] = useState<CastDevice[] | null>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const r = button.current?.getBoundingClientRect();
-    if (r)
-      setPos({
-        top: overlay ? Math.max(8, r.top) : r.bottom + 6,
-        left: overlay
-          ? Math.max(8, r.left - 268)
-          : Math.max(8, Math.min(r.right - 260, window.innerWidth - 268)),
-      });
-  }, [open, overlay]);
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    void window.api.castDevices().then((d) => live && setDevices(d));
-    const onDown = (e: PointerEvent): void => {
-      const t = e.target as Node;
-      if (!button.current?.contains(t) && !menu.current?.contains(t))
-        setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      live = false;
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const row =
-    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-regular text-primary hover:bg-accent hover:text-white [&:hover_svg]:text-white";
   return (
     <>
       <button
@@ -83,67 +44,124 @@ export function CastButton({
           strokeWidth={2.25}
         />
       </button>
-      {/* On the page itself: over a video the button sits in a strip that fades out, and would take the menu with it. */}
-      {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={menu}
-            className="ui-pop-in fixed z-[60] w-[260px] rounded-popover bg-popover p-1 shadow-2xl ring-1 ring-separator backdrop-blur-xl"
-            style={pos}
-          >
-            <p className="px-2 pt-1 pb-1.5 text-small-strong text-tertiary">
-              Cast to a TV
-            </p>
-            {devices === null ? (
-              <p className="flex items-center gap-2 px-2 py-1.5 text-regular text-secondary">
-                <Loader2Icon className="size-3.5 animate-spin" /> Looking for
-                TVs…
-              </p>
-            ) : devices.length === 0 ? (
-              <p className="px-2 py-1.5 text-small text-secondary">
-                No TVs found. StreamHub casts to Chromecast, Google TV and TVs
-                with Chromecast built in, on the same Wi-Fi as this computer.
-              </p>
-            ) : (
-              devices.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  className={row}
-                  onClick={() => {
-                    setOpen(false);
-                    castTo(d);
-                  }}
-                >
-                  <TvIcon className="size-3.5 shrink-0 text-secondary" />
-                  <span className="flex-1 truncate">{d.name}</span>
-                  {device?.id === d.id && (
-                    <CheckIcon className="size-3.5 shrink-0" />
-                  )}
-                </button>
-              ))
-            )}
-            {device && (
-              <>
-                <div className="mx-2 my-1 h-px bg-separator" />
-                <button
-                  type="button"
-                  className={row}
-                  onClick={() => {
-                    setOpen(false);
-                    void stopCasting();
-                  }}
-                >
-                  <MonitorIcon className="size-3.5 shrink-0 text-secondary" />
-                  <span className="flex-1">Stop casting</span>
-                </button>
-              </>
-            )}
-          </div>,
-          document.body,
-        )}
+      {open && (
+        <CastPicker
+          anchor={button.current}
+          beside={overlay}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * The list of TVs, under `anchor` (or to its left, `beside`, for a button over a video). Clicking
+ * outside it, or Escape, closes it.
+ */
+export function CastPicker({
+  anchor,
+  beside,
+  onClose,
+}: {
+  anchor: HTMLElement | null;
+  beside?: boolean;
+  onClose(): void;
+}): React.JSX.Element | null {
+  const device = useCast((s) => s.device);
+  const [devices, setDevices] = useState<CastDevice[] | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useLayoutEffect(() => {
+    const r = anchor?.getBoundingClientRect();
+    if (r)
+      setPos({
+        top: beside ? Math.max(8, r.top) : r.bottom + 6,
+        left: beside
+          ? Math.max(8, r.left - 268)
+          : Math.max(8, Math.min(r.right - 260, window.innerWidth - 268)),
+      });
+  }, [anchor, beside]);
+
+  useEffect(() => {
+    let live = true;
+    void window.api.castDevices().then((d) => live && setDevices(d));
+    const onDown = (e: PointerEvent): void => {
+      const t = e.target as Node;
+      if (!anchor?.contains(t) && !menu.current?.contains(t)) close.current();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") close.current();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      live = false;
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [anchor]);
+
+  const row =
+    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-regular text-primary hover:bg-accent hover:text-white [&:hover_svg]:text-white";
+  if (!pos) return null;
+  // On the page itself: over a video the button sits in a strip that fades out, and would take the menu with it.
+  return createPortal(
+    <div
+      ref={menu}
+      className="ui-pop-in fixed z-[60] w-[260px] rounded-popover bg-popover p-1 shadow-2xl ring-1 ring-separator backdrop-blur-xl"
+      style={pos}
+    >
+      <p className="px-2 pt-1 pb-1.5 text-small-strong text-tertiary">
+        Cast to a TV
+      </p>
+      {devices === null ? (
+        <p className="flex items-center gap-2 px-2 py-1.5 text-regular text-secondary">
+          <Loader2Icon className="size-3.5 animate-spin" /> Looking for TVs…
+        </p>
+      ) : devices.length === 0 ? (
+        <p className="px-2 py-1.5 text-small text-secondary">
+          No TVs found. StreamHub casts to Chromecast, Google TV and TVs with
+          Chromecast built in, on the same Wi-Fi as this computer.
+        </p>
+      ) : (
+        devices.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            className={row}
+            onClick={() => {
+              onClose();
+              castTo(d);
+            }}
+          >
+            <TvIcon className="size-3.5 shrink-0 text-secondary" />
+            <span className="flex-1 truncate">{d.name}</span>
+            {device?.id === d.id && <CheckIcon className="size-3.5 shrink-0" />}
+          </button>
+        ))
+      )}
+      {device && (
+        <>
+          <div className="mx-2 my-1 h-px bg-separator" />
+          <button
+            type="button"
+            className={row}
+            onClick={() => {
+              onClose();
+              void stopCasting();
+            }}
+          >
+            <MonitorIcon className="size-3.5 shrink-0 text-secondary" />
+            <span className="flex-1">Stop casting</span>
+          </button>
+        </>
+      )}
+    </div>,
+    document.body,
   );
 }
 

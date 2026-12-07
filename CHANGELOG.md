@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.1-beta.18]
+
+### Changed
+
+- **A tidier row under the stream.** Show/hide chat and Open on the platform stay where they are; everything else (Follow, Add to multi-view, Save for later, Cast to a TV, Picture in Picture, Theater mode, go-live alerts and Reload stream) is in the new **⋯** menu beside them. Save for later and Theater mode show a tick when they're on.
+
 ## [2.0.1-beta.17]
 
 ### Fixed

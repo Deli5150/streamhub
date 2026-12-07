@@ -9,7 +9,7 @@ export function Button({
   size = 'small',
   className = '',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'small' | 'regular' }): React.JSX.Element {
+}: React.ComponentProps<'button'> & { variant?: ButtonVariant; size?: 'small' | 'regular' }): React.JSX.Element {
   const variants: Record<ButtonVariant, string> = {
     filled: 'bg-control hover:bg-control-active text-primary',
     plain: 'hover:bg-control-subtle text-primary',

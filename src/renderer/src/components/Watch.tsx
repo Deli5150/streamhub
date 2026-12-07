@@ -29,12 +29,11 @@ import { LinkPanel } from './LinkPanel'
 import { StreamTogether } from './StreamTogether'
 import { ChannelPage } from './ChannelPage'
 import { savedLive } from '../lib/watchLater'
-import { SaveForLaterButton } from './SaveForLater'
-import { FollowButton } from './FollowButton'
+import { StreamMenu } from './StreamMenu'
 import { Button, EmptyState } from './ui'
 import { WebView, type PageHandle } from './WebView'
 import { CHAT_INPUT_HIDDEN_CSS, ChatBox } from './ChatBox'
-import { CastButton, CastingView } from './Cast'
+import { CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
 
 export function Watch({ channelKey, offline }: { channelKey: string; offline?: boolean }): React.JSX.Element {
@@ -315,8 +314,7 @@ function ChannelInfo({
   /** Combined channels: picks which platform's stream plays. */
   sourceSwitcher?: React.ReactNode
 }): React.JSX.Element {
-  const { app, addToMulti, go } = useUi()
-  const muted = app?.muted.includes(channel.key)
+  const go = useUi((s) => s.go)
   return (
     <div className="flex items-start gap-3.5 px-2 py-4">
       <button
@@ -346,37 +344,13 @@ function ChannelInfo({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {sourceSwitcher}
-        <FollowButton channel={channel} />
-        <Button onClick={() => addToMulti(channel.key)} title="Add to multi-view">
-          <LayoutGridIcon className="size-3.5" strokeWidth={2.25} />
-          Multi-view
-        </Button>
-        <SaveForLaterButton item={savedLive(channel, live)} />
-        <CastButton />
-        <Button variant="plain" onClick={() => openPipFor(channel, live)} title="Picture in Picture">
-          <PictureInPicture2Icon className="size-3.5" />
-        </Button>
-        <Button variant="plain" onClick={() => window.api.toggleMute(channel.key)} title={muted ? 'Unmute go-live alerts' : 'Mute go-live alerts'}>
-          {muted ? <BellOffIcon className="size-3.5" /> : <BellIcon className="size-3.5" />}
-        </Button>
-        <Button variant="plain" onClick={onReload} title="Reload the stream (when it stops or freezes)">
-          <RotateCwIcon className="size-3.5" />
-        </Button>
         <Button variant="plain" onClick={toggleChat} title={chatOpen ? 'Hide chat' : 'Show chat'}>
           {chatOpen ? <MessageSquareOffIcon className="size-3.5" /> : <MessageSquareIcon className="size-3.5" />}
-        </Button>
-        <Button
-          variant="plain"
-          onClick={toggleTheater}
-          title={theater ? 'Exit theater mode (Esc)' : 'Theater mode: hide the sidebar and chat'}
-          aria-pressed={theater}
-          className={theater ? 'bg-control text-primary' : undefined}
-        >
-          <RectangleHorizontalIcon className="size-3.5" />
         </Button>
         <Button variant="plain" onClick={() => window.api.openExternal(channelPageUrl(channel))} title={`Open on ${PLATFORM_META[channel.platform].label}`}>
           <ExternalLinkIcon className="size-3.5" />
         </Button>
+        <StreamMenu channel={channel} live={live} theater={theater} toggleTheater={toggleTheater} onReload={onReload} />
       </div>
     </div>
   )
