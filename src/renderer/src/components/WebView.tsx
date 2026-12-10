@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PictureInPicture2Icon, ShieldCheckIcon } from 'lucide-react'
 import type { Platform } from '@shared/types'
 import { partitionFor } from '@shared/urls'
 import { useUi } from '../store'
+import { setVolume, useVolume } from '../lib/volume'
+import { NATIVE_CONTROLS_CSS, controlScript, type PlayerDriver, type PlayerState } from '../lib/playerControl'
+import { PlayerOverlay, type OverlayExtras } from './PlayerOverlay'
 
 interface WebviewElement extends HTMLElement {
   setAudioMuted(muted: boolean): void
@@ -36,6 +39,16 @@ interface Props {
   seek?: { to: number }
   /** Styles added to the page each time it loads (e.g. Big Picture hides chat's message box). */
   css?: string
+  /**
+   * A video player that plays at the volume shared by every player (lib/volume.ts) and sets it when
+   * the volume is changed in the player. Ignored when `volume` is given (Multi-View's mixer).
+   */
+  sharedVolume?: boolean
+  /**
+   * StreamHub's own controls over the video instead of the platform's (PlayerOverlay), with the
+   * buttons the page around it wants. Goes with sharedVolume.
+   */
+  controls?: OverlayExtras
   /** Set once the page has loaded: runs a script in it (e.g. the chat box's channel-points button). */
   pageRef?: React.MutableRefObject<PageHandle | null>
   className?: string
@@ -45,7 +58,22 @@ const PAUSE_VIDEOS = `document.querySelectorAll('video').forEach((v) => v.pause(
 const PLAY_VIDEOS = `document.querySelectorAll('video').forEach((v) => v.play().catch(() => {}))`
 
 /** Embedded platform page, sharing the platform's signed-in session with the main process. */
-export function WebView({ platform, src, muted = false, volume, onVolumeChange, resumeAt, onProgress, onEnded, seek, css, pageRef, className }: Props): React.JSX.Element {
+export function WebView({
+  platform,
+  src,
+  muted = false,
+  volume: mixerVolume,
+  onVolumeChange,
+  sharedVolume = false,
+  controls,
+  resumeAt,
+  onProgress,
+  onEnded,
+  seek,
+  css,
+  pageRef,
+  className
+}: Props): React.JSX.Element {
   const ref = useRef<WebviewElement>(null)
   const [ready, setReady] = useState(false)
   // While this stream plays in picture-in-picture, the in-app copy is grayed out and silent.
@@ -56,8 +84,20 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
   progressRef.current = onProgress
   const endedRef = useRef(onEnded)
   endedRef.current = onEnded
+  // The shared volume: set in the player, and taken from the last one set anywhere. Muting stays this
+  // player's own.
+  const shared = sharedVolume && mixerVolume === undefined
+  const sharedPct = useVolume((s) => s.pct)
+  const [ownMuted, setOwnMuted] = useState(false)
+  const volume = shared ? sharedPct / 100 : mixerVolume
+  const playerMuted = shared ? ownMuted : muted
   const volumeChangeRef = useRef(onVolumeChange)
-  volumeChangeRef.current = onVolumeChange
+  volumeChangeRef.current = shared
+    ? (v: number, m: boolean): void => {
+        setOwnMuted(m)
+        if (!m) setVolume(v * 100)
+      }
+    : onVolumeChange
   // A player removed while fullscreen (the queue moving on, another video picked) takes its
   // fullscreen along; on Windows the window otherwise stayed fullscreen (see main/fullscreen.ts).
   useEffect(() => () => void window.api.playerClosed(), [])
@@ -79,14 +119,25 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
     }
   }, [ready, pageRef])
 
+  // With StreamHub's controls, the platform player's own are hidden.
+  const pageCss = [css, controls ? NATIVE_CONTROLS_CSS[platform] : undefined].filter(Boolean).join('\n')
   useEffect(() => {
     const el = ref.current
-    if (!el || !css) return
-    const add = (): void => void el.insertCSS(css).catch(() => {})
+    if (!el || !pageCss) return
+    const add = (): void => void el.insertCSS(pageCss).catch(() => {})
     if (ready) add()
     el.addEventListener('dom-ready', add)
     return () => el.removeEventListener('dom-ready', add)
-  }, [css, ready])
+  }, [pageCss, ready])
+
+  const box = useRef<HTMLDivElement>(null)
+  const driver = useMemo<PlayerDriver>(
+    () => ({
+      state: async () => ((await ref.current?.executeJavaScript(controlScript())) as PlayerState | null) ?? null,
+      run: async (cmd, arg) => void (await ref.current?.executeJavaScript(controlScript(cmd, arg)))
+    }),
+    []
+  )
 
   // Live Twitch: the ad filter gets ad-free copies of the stream ready before the player asks for its
   // own (an ad-free copy asked for after it tends to come with the same pre-roll), and says when an
@@ -309,7 +360,7 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
 
   useEffect(() => {
     if (!ready || volume === undefined) return
-    const want = { p: Math.round(Math.max(0, Math.min(1, volume)) * 100), m: muted }
+    const want = { p: Math.round(Math.max(0, Math.min(1, volume)) * 100), m: playerMuted }
     // One script per tick does both directions inside the page, so they can't race: if the mixer
     // changed since it was last applied (window.__shApplied), push it to the player; otherwise, if the
     // player now differs from it, the viewer changed it there, so report that for the mixer to follow.
@@ -384,7 +435,11 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
         }
       })()
       if (!player) return null
-      if (!same(window.__shApplied, want) || player.fresh) {
+      // For its first seconds the player restores its own saved volume (Twitch, YouTube): that's
+      // not the viewer choosing a level, so it's set back rather than reported.
+      window.__shSince = window.__shSince || Date.now()
+      const settling = Date.now() - window.__shSince < 6000
+      if (!same(window.__shApplied, want) || player.fresh || (settling && !same(player.get(), want))) {
         player.set(want)
         window.__shApplied = want
         return null
@@ -407,10 +462,10 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
     tick()
     const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
-  }, [ready, volume, muted])
+  }, [ready, volume, playerMuted])
 
   return (
-    <div className={`relative bg-black ${className ?? ''}`}>
+    <div ref={box} className={`relative bg-black ${className ?? ''}`}>
       <webview
         // A partition can't change after attach, so remount when it does (e.g. toggling ad blocking).
         key={partition}
@@ -425,9 +480,22 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-control border-t-accent" />
         </div>
       )}
+      {controls && ready && !inPip && (
+        <PlayerOverlay
+          driver={driver}
+          volume={sharedPct}
+          muted={ownMuted}
+          onVolume={setVolume}
+          onMute={setOwnMuted}
+          fullscreenRef={box}
+          theater={controls.theater}
+          onTheater={controls.onTheater}
+          onPip={controls.onPip}
+        />
+      )}
       {adState && !inPip && (
         <div
-          className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-small-strong text-white ring-1 ring-white/15 backdrop-blur-md"
+          className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-small-strong text-white ring-1 ring-white/15 backdrop-blur-md"
           title={adState === 'skipped' ? undefined : 'Twitch put this ad on every copy of the stream'}
         >
           <ShieldCheckIcon className="size-3.5 text-accent" />

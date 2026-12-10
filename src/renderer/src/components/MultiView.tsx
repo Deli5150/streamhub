@@ -25,6 +25,7 @@ import { PlatformDot } from './platform'
 import { ChatPanel } from './Watch'
 import { Button, EmptyState, Slider, useContextMenu } from './ui'
 import { WebView } from './WebView'
+import { setVolume, useVolume } from '../lib/volume'
 
 /** Per-tile audio, independent per stream. */
 type TileAudio = { volume: number; muted: boolean }
@@ -42,16 +43,29 @@ export function MultiView(): React.JSX.Element {
   const [editing, setEditing] = useState(false)
 
   // Audio: the focused tile starts unmuted and the rest muted, so a new grid isn't a wall of sound.
-  // Streams start at the master level; moving the master sets every stream to it.
-  const [master, setMaster] = useState(100)
-  const [mix, setMix] = useState<Record<string, TileAudio>>({})
-  const audioFor = useCallback((key: string): TileAudio => mix[key] ?? { volume: master / 100, muted: key !== focused }, [mix, focused, master])
+  // Streams start at the volume shared by every player (the last one set anywhere, lib/volume.ts),
+  // and keep their own level after that. The master is that shared volume: moving it sets every
+  // stream to it, and so does any stream's level as the one next streams start at.
+  const master = useVolume((s) => s.pct)
+  const [mix, setMix] = useState<Record<string, { volume: number; muted?: boolean }>>({})
+  const audioFor = useCallback(
+    (key: string): TileAudio => ({ volume: mix[key]?.volume ?? master / 100, muted: mix[key]?.muted ?? key !== focused }),
+    [mix, focused, master]
+  )
+  // A stream's level is fixed when it joins, so a later change elsewhere doesn't move it.
+  useEffect(() => {
+    if (multi.some((k) => !mix[k])) setMix((m) => ({ ...Object.fromEntries(multi.map((k) => [k, { volume: master / 100 }])), ...m }))
+  }, [multi, mix, master])
   /** Sets every stream's volume to the master level (mute and solo stay as they are). */
   const setAll = (pct: number): void => {
-    setMaster(pct)
-    setMix((m) => Object.fromEntries(multi.map((k) => [k, { ...(m[k] ?? audioFor(k)), volume: pct / 100 }])))
+    setVolume(pct)
+    setMix((m) => Object.fromEntries(multi.map((k) => [k, { ...m[k], volume: pct / 100 }])))
   }
-  const setTile = (key: string, next: Partial<TileAudio>): void => setMix((m) => ({ ...m, [key]: { ...audioFor(key), ...next } }))
+  const setTile = (key: string, next: Partial<TileAudio>): void => {
+    const audio = { ...audioFor(key), ...next }
+    if (next.volume !== undefined && !audio.muted) setVolume(next.volume * 100)
+    setMix((m) => ({ ...m, [key]: audio }))
+  }
   const solo = (key: string): void =>
     setMix((m) => {
       const onlyThis = multi.every((k) => (k === key ? !audioFor(k).muted : audioFor(k).muted))

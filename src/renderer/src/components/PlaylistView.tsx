@@ -474,6 +474,8 @@ function PlaylistPlayer({
         onProgress={onProgress}
         onEnded={onEnded}
         seek={seek}
+        sharedVolume
+        controls={{}}
         className={box}
       />
     )
@@ -481,16 +483,16 @@ function PlaylistPlayer({
   if (item.media?.hlsUrl) {
     return (
       <div className={box}>
-        <HlsVideo src={item.media.hlsUrl} startAt={startAt} onProgress={onProgress} onEnded={onEnded} />
+        <HlsVideo src={item.media.hlsUrl} startAt={startAt} onProgress={onProgress} onEnded={onEnded} sharedVolume overlay={{}} className="size-full" />
       </div>
     )
   }
 
-  if (channel && url) return <WebView key={url} platform={channel.platform} src={url} className={box} />
+  if (channel && url) return <WebView key={url} platform={channel.platform} src={url} sharedVolume controls={{}} className={box} />
   if (liveHls) {
     return (
       <div className={box}>
-        <HlsVideo key={liveHls} src={liveHls} />
+        <HlsVideo key={liveHls} src={liveHls} sharedVolume overlay={{}} className="size-full" />
       </div>
     )
   }

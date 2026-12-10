@@ -122,6 +122,8 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
     return () => observer.disconnect()
   }, [])
   const mini = aboutOpen && playerOut && Boolean(player)
+  // The player's own controls: theater mode and picture in picture sit beside full screen.
+  const overlay = { theater, onTheater: () => setTheater(!theater), onPip: () => openPipFor(videoChannel, videoLive) }
   return (
     <div className="relative flex h-full min-h-0">
       {/* Positioned wrapper outside the scroller, so the mini player stays put while the page scrolls. */}
@@ -158,9 +160,16 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
               ) : cast ? (
                 <CastingView cast={cast} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : player ? (
-                <WebView key={`${player}#${reloads}`} platform={videoChannel.platform} src={player} className={mini ? 'aspect-video w-full' : 'size-full'} />
+                <WebView
+                  key={`${player}#${reloads}`}
+                  platform={videoChannel.platform}
+                  src={player}
+                  sharedVolume
+                  controls={overlay}
+                  className={mini ? 'aspect-video w-full' : 'size-full'}
+                />
               ) : hls ? (
-                <HlsVideo key={`${hls}#${reloads}`} src={hls} className={mini ? 'aspect-video w-full' : 'size-full'} />
+                <HlsVideo key={`${hls}#${reloads}`} src={hls} sharedVolume overlay={overlay} className={mini ? 'aspect-video w-full' : 'size-full'} />
               ) : (
                 <div className="grid size-full place-items-center text-tertiary">Stream player unavailable</div>
               )}
@@ -177,8 +186,6 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
                 setChatOpen(true)
               } else setChatOpen(!chatOpen)
             }}
-            theater={theater}
-            toggleTheater={() => setTheater(!theater)}
             onReload={() => setReloads((n) => n + 1)}
             sourceSwitcher={
               members.length >= 2 ? <MemberSwitcher members={members} activeKey={videoChannel.key} onPick={pickStream} label="Stream" /> : undefined
@@ -299,8 +306,6 @@ function ChannelInfo({
   live,
   chatOpen,
   toggleChat,
-  theater,
-  toggleTheater,
   onReload,
   sourceSwitcher
 }: {
@@ -308,8 +313,6 @@ function ChannelInfo({
   live: LiveInfo
   chatOpen: boolean
   toggleChat(): void
-  theater: boolean
-  toggleTheater(): void
   onReload(): void
   /** Combined channels: picks which platform's stream plays. */
   sourceSwitcher?: React.ReactNode
@@ -350,7 +353,7 @@ function ChannelInfo({
         <Button variant="plain" onClick={() => window.api.openExternal(channelPageUrl(channel))} title={`Open on ${PLATFORM_META[channel.platform].label}`}>
           <ExternalLinkIcon className="size-3.5" />
         </Button>
-        <StreamMenu channel={channel} live={live} theater={theater} toggleTheater={toggleTheater} onReload={onReload} />
+        <StreamMenu channel={channel} live={live} onReload={onReload} />
       </div>
     </div>
   )

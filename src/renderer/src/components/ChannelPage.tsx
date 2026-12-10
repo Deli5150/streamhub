@@ -827,10 +827,12 @@ function PlayerModal({ channel, item, onClose, shorts }: { channel: Channel; ite
             resumeAt={startAt}
             onProgress={onProgress}
             seek={seek}
+            sharedVolume
+            controls={{}}
             className="size-full"
           />
         ) : item.hlsUrl ? (
-          <HlsVideo src={item.hlsUrl} startAt={startAt} onProgress={onProgress} />
+          <HlsVideo src={item.hlsUrl} startAt={startAt} onProgress={onProgress} sharedVolume overlay={{}} className="size-full" />
         ) : (
           <div className="grid size-full place-items-center text-regular text-tertiary">This video can’t be played here.</div>
         )}

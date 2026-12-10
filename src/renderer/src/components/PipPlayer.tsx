@@ -6,5 +6,5 @@ import { HlsVideo } from './HlsVideo'
  */
 export function PipPlayer(): React.JSX.Element {
   const src = new URLSearchParams(location.search).get('src') ?? ''
-  return <HlsVideo src={src} controls={false} className="fixed inset-0" />
+  return <HlsVideo src={src} controls={false} sharedVolume className="fixed inset-0" />
 }

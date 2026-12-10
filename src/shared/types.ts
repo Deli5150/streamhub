@@ -313,6 +313,8 @@ export interface Settings {
   notifyLive: boolean
   /** Skip the ads Twitch stitches into streams (see main/twitchAds.ts). */
   blockTwitchAds: boolean
+  /** 0–100: the volume every player starts at, the last one set in any of them (renderer lib/volume.ts). */
+  volume?: number
   /** Move the playing video to picture-in-picture when the window is minimized or hidden. */
   pipOnMinimize: boolean
   /** Desktop: open straight into Big Picture mode when the app starts. */

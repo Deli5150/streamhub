@@ -2,6 +2,20 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.2-beta.3]
+
+### New
+
+- **StreamHub's own video controls, the same on every platform.** Twitch, YouTube, Kick, Rumble and X streams and videos now share one set of controls instead of each platform's own. They show while your mouse is over the video and fade after a few still seconds. Play/pause and volume are at the bottom left, then the time and a progress bar when the video can be scrubbed through (videos, and YouTube live streams you can rewind). A **LIVE** button jumps back to the live part of a stream if you've rewound or paused. Picture in Picture, Theater mode and Full screen are at the bottom right. Click the video to play or pause, or double-click it for full screen.
+- **Player settings** in the top right corner: the platform player's own quality options and playback speed.
+- **Subtitles on YouTube**: a CC button beside the settings when a video has subtitles. Pick a language or turn them off, and change how they look under Options: font, color, size and opacity, background, window and edge style.
+- **One volume for every stream.** Set the volume on any stream, whether Twitch, YouTube, Kick, Rumble or X, and every stream you open after that plays at the same level, on any platform. StreamHub remembers it when you quit. Muting a stream stays with that stream.
+- **Multi-View starts at your volume.** Every stream in Multi-View starts at the last volume you set. The mixer's **All streams** slider is that same volume, and changing one stream's level there makes it the level for the next streams you open, while the others keep theirs.
+
+### Changed
+
+- Picture in Picture and Theater mode moved from the stream's ⋯ menu onto the video's controls.
+
 ## [2.0.2-beta.2]
 
 ### Fixed

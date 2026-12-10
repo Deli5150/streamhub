@@ -294,10 +294,11 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
             resumeAt={playing.live ? undefined : startAt}
             onProgress={playing.live ? undefined : onProgress}
             onEnded={playing.live ? undefined : onEnded}
+            sharedVolume
             className="size-full"
           />
         ) : playing.hls ? (
-          <HlsVideo key={playing.hls} src={playing.hls} startAt={startAt} onProgress={onProgress} onEnded={onEnded} controls={false} className="bg-black" />
+          <HlsVideo key={playing.hls} src={playing.hls} startAt={startAt} onProgress={onProgress} onEnded={onEnded} controls={false} sharedVolume className="bg-black" />
         ) : null}
 
         {/* Controls */}

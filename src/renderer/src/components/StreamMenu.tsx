@@ -12,15 +12,12 @@ import {
   HeartIcon,
   LayoutGridIcon,
   Loader2Icon,
-  PictureInPicture2Icon,
-  RectangleHorizontalIcon,
   RotateCwIcon
 } from 'lucide-react'
 import type { Channel, LiveInfo } from '@shared/types'
 import { useUi } from '../store'
 import { savedLive, useIsSaved } from '../lib/watchLater'
 import { useCast } from '../lib/cast'
-import { openPipFor } from './channelMenu'
 import { useFollow } from './FollowButton'
 import { CastPicker } from './Cast'
 import { Button } from './ui'
@@ -39,21 +36,10 @@ interface Item {
 
 /**
  * The live stream's actions under the player (Watch.tsx), behind one "⋯" button so the row stays
- * tidy: follow, multi-view, Watch Later, cast, Picture in Picture, go-live alerts, reload, theater.
+ * tidy: follow, multi-view, Watch Later, cast, go-live alerts, reload. (Picture in picture and
+ * theater mode are on the player's own controls, PlayerOverlay.)
  */
-export function StreamMenu({
-  channel,
-  live,
-  theater,
-  toggleTheater,
-  onReload
-}: {
-  channel: Channel
-  live: LiveInfo
-  theater: boolean
-  toggleTheater(): void
-  onReload(): void
-}): React.JSX.Element {
+export function StreamMenu({ channel, live, onReload }: { channel: Channel; live: LiveInfo; onReload(): void }): React.JSX.Element {
   const addToMulti = useUi((s) => s.addToMulti)
   const muted = useUi((s) => Boolean(s.app?.muted.includes(channel.key)))
   const saveItem = savedLive(channel, live)
@@ -129,14 +115,6 @@ export function StreamMenu({
         icon: <CastIcon className="size-3.5" />,
         onSelect: () => setOpen('cast'),
         more: true
-      },
-      { label: 'Picture in Picture', icon: <PictureInPicture2Icon className="size-3.5" />, onSelect: () => openPipFor(channel, live) },
-      {
-        label: 'Theater mode',
-        icon: <RectangleHorizontalIcon className="size-3.5" />,
-        onSelect: toggleTheater,
-        on: theater,
-        title: theater ? 'Exit theater mode (Esc)' : 'Hide the sidebar and chat'
       }
     ],
     [
@@ -159,7 +137,7 @@ export function StreamMenu({
         aria-label="More"
         aria-haspopup="menu"
         aria-expanded={open === 'menu'}
-        className={open === 'menu' || theater || casting ? 'bg-control-subtle' : undefined}
+        className={open === 'menu' || casting ? 'bg-control-subtle' : undefined}
       >
         <EllipsisIcon className="size-4" />
       </Button>
