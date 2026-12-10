@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PictureInPicture2Icon } from 'lucide-react'
+import { PictureInPicture2Icon, ShieldCheckIcon } from 'lucide-react'
 import type { Platform } from '@shared/types'
 import { partitionFor } from '@shared/urls'
 import { useUi } from '../store'
@@ -87,6 +87,25 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
     el.addEventListener('dom-ready', add)
     return () => el.removeEventListener('dom-ready', add)
   }, [css, ready])
+
+  // Live Twitch: the ad filter gets ad-free copies of the stream ready before the player asks for its
+  // own (an ad-free copy asked for after it tends to come with the same pre-roll), and says when an
+  // ad break is on, for the badge. The badge never outlasts 3 minutes, in case word of the end is lost.
+  const twitchLogin = platform === 'twitch' ? src.match(/^https:\/\/player\.twitch\.tv\/\?channel=([^&]+)/)?.[1].toLowerCase() : undefined
+  const [adState, setAdState] = useState<'skipped' | 'playing' | null>(null)
+  useEffect(() => {
+    setAdState(null)
+    if (!twitchLogin) return
+    window.api.twitchPrepare(twitchLogin)
+    return window.api.onTwitchAd((e) => {
+      if (e.login === twitchLogin) setAdState(e.state)
+    })
+  }, [twitchLogin, partition])
+  useEffect(() => {
+    if (!adState) return
+    const t = setTimeout(() => setAdState(null), 180_000)
+    return () => clearTimeout(t)
+  }, [adState])
 
   useEffect(() => {
     if (ready) ref.current?.setAudioMuted(muted || inPip)
@@ -404,6 +423,15 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
       {!ready && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-tertiary">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-control border-t-accent" />
+        </div>
+      )}
+      {adState && !inPip && (
+        <div
+          className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-small-strong text-white ring-1 ring-white/15 backdrop-blur-md"
+          title={adState === 'skipped' ? undefined : 'Twitch put this ad on every copy of the stream'}
+        >
+          <ShieldCheckIcon className="size-3.5 text-accent" />
+          {adState === 'skipped' ? 'Skipping ad' : 'Ad couldn’t be skipped'}
         </div>
       )}
       {inPip && (

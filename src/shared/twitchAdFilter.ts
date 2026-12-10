@@ -17,10 +17,11 @@ export interface BackupType {
  * during real ad breaks (Oct 2026): embed on web was ad-free ~58% of the time at full quality;
  * autoplay on android was ad-free every time but only offers up to 360p, so it's the last resort (a
  * tile drops to 360p for the length of the break). Since Nov 2026 picture-by-picture on web also
- * tops out at 360p.
+ * tops out at 360p. Popout on web (added Dec 2026) is full quality.
  */
 export const BACKUP_TYPES: BackupType[] = [
   { playerType: 'embed', platform: 'web' },
+  { playerType: 'popout', platform: 'web' },
   { playerType: 'picture-by-picture', platform: 'web' },
   { playerType: 'autoplay', platform: 'android' }
 ]
@@ -40,6 +41,15 @@ const PLAYING_WINDOW_MS = 30_000
 const AD_MARKER = /stitched-ad|twitch-stitched-ad|X-TV-TWITCH-AD|twitch-ad-quartile|twitch-maf-ad/i
 
 export const hasAds = (playlist: string): boolean => AD_MARKER.test(playlist)
+
+/**
+ * Whether the newest segment of a playlist is an ad: the break is still on. Twitch keeps announcing
+ * a break for a while after its last ad segment, while the stream already plays again.
+ */
+export const endsInAd = (playlist: string): boolean => {
+  const last = playlist.match(/^#EXTINF:.*$/gm)?.pop()
+  return Boolean(last && !/,live\s*$/.test(last))
+}
 
 /** Whether a media playlist has any segments left to play. */
 export const hasSegments = (playlist: string): boolean => /^#EXTINF/m.test(playlist)
@@ -95,13 +105,14 @@ export interface Stitch {
  * forever for a segment it believes it hasn't reached. Instead every segment gets a number when it's
  * first served and keeps it; a segment from another copy that covers time the player already has
  * (by PROGRAM-DATE-TIME) is dropped; and the first segment from each new copy is marked as a
- * discontinuity so the decoder resets (copies can differ in resolution). Returns null when nothing in
+ * discontinuity so the decoder resets (copies can differ in resolution), as are the copy's own
+ * discontinuities (where an ad it carries ends). Returns null when nothing in
  * the playlist is new to the player.
  */
 export function stitchPlaylist(state: Stitch | undefined, source: string, playlist: string): { text: string; state: Stitch } | null {
   const lines = playlist.split('\n')
   const header: string[] = []
-  const segments: { tags: string[]; uri: string; time: number }[] = []
+  const segments: { tags: string[]; uri: string; time: number; discontinuity: boolean }[] = []
   const trailer: string[] = []
   let tags: string[] = []
   let seenSegment = false
@@ -110,7 +121,12 @@ export function stitchPlaylist(state: Stitch | undefined, source: string, playli
     if (line.startsWith('#EXTINF')) {
       const uri = lines[i + 1]?.trim() ?? ''
       const pdt = tags.find((t) => t.startsWith('#EXT-X-PROGRAM-DATE-TIME:'))
-      segments.push({ tags: [...tags.filter((t) => t !== '#EXT-X-DISCONTINUITY'), line], uri, time: pdt ? Date.parse(pdt.slice(25)) || 0 : 0 })
+      segments.push({
+        tags: [...tags.filter((t) => t !== '#EXT-X-DISCONTINUITY'), line],
+        uri,
+        time: pdt ? Date.parse(pdt.slice(25)) || 0 : 0,
+        discontinuity: tags.includes('#EXT-X-DISCONTINUITY')
+      })
       tags = []
       seenSegment = true
       i++
@@ -133,7 +149,9 @@ export function stitchPlaylist(state: Stitch | undefined, source: string, playli
       continue
     }
     if (seg.time && seg.time <= st.lastTime) continue // this moment already came from another copy
-    if (state && source !== st.source) st.breaks.add(seg.uri)
+    // A new copy, or the copy's own break (e.g. where a pre-roll ends and the stream begins: without
+    // it the player stops on the ad's last frame).
+    if ((state && source !== st.source) || (seg.discontinuity && st.seqOf.size)) st.breaks.add(seg.uri)
     st.source = source
     st.lastSeq++
     st.seqOf.set(seg.uri, st.lastSeq)
@@ -216,6 +234,18 @@ export function accessTokenBody(login: string, type: BackupType): string {
 /** Headers of the player's own token request that are reused for backup token requests. */
 export const FORWARDED_HEADERS = ['authorization', 'client-id', 'client-integrity', 'client-session-id', 'client-version', 'device-id', 'x-device-id', 'content-type', 'accept-language']
 
+/**
+ * A channel's ad break as its player gets it: 'skipped' (it plays the stream from an ad-free copy, or
+ * with the ads cut out), 'playing' (no ad-free copy: Twitch's ad reaches the player), or null.
+ */
+export type AdState = 'skipped' | 'playing' | null
+
+/** One backup token kind's copy of a stream: its variants (their URLs carry its access token). */
+export interface BackupCopy {
+  type: BackupType
+  variants: Variant[]
+}
+
 export type FilterFetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface TwitchAdFilter {
@@ -231,26 +261,33 @@ export interface TwitchAdFilter {
   backupMasterUrl(usherUrl: string, type: BackupType): Promise<string | null>
   /** Whether `login`'s player is being held through an ad break right now (a stall that's on purpose). */
   holding(login: string): boolean
+  /**
+   * The app is about to open `login`'s player: get backup copies going now, before the player asks
+   * for its own stream (see prepare in createTwitchAdFilter). Resolves with them.
+   */
+  prepare(login: string): Promise<BackupCopy[]>
+  /** Backup copies prepared by another filter instance (the phone's page, for its player's worker). */
+  useCopies(login: string, copies: BackupCopy[]): void
 }
 
 /**
  * One filter instance per player environment. `fetch` makes the filter's own requests (backup
- * tokens and copies) without passing through the filter again; `log` reports what it did.
+ * tokens and copies) without passing through the filter again; `log` reports what it did;
+ * `onAd` hears when a channel's ad break starts and ends, and whether it's being skipped, for the
+ * app's "skipping ad" badge.
  */
-export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) => void = () => {}): TwitchAdFilter {
+export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) => void = () => {}, onAd: (login: string, state: AdState) => void = () => {}): TwitchAdFilter {
   /** twitch.tv's public web client id, for token requests made before the player has made its own. */
   const TWITCH_WEB_CLIENT_ID = 'kimne78kx3ncx6brgo4mv6wki5h1ko'
   /** login → headers of the player's latest live access-token request */
   const tokenHeaders = new Map<string, Record<string, string>>()
   /** login → the player's usher (master playlist) URL */
   const usherUrls = new Map<string, string>()
+  /** The player's latest usher query, for copies of a channel it hasn't opened yet (see prepare). */
+  let usherQuery =
+    'allow_source=true&fast_bread=true&platform=web&player_backend=mediaplayer&playlist_include_framerate=true&reassignments_supported=true&supported_codecs=av1,h265,h264&cdm=wv'
   /** media playlist URL → its channel and quality */
   const mediaInfo = new Map<string, { login: string; resolution: string; frameRate: number; codec: string }>()
-  /** One backup token kind's copy of a stream: its variants (their URLs carry its access token). */
-  interface BackupCopy {
-    type: BackupType
-    variants: Variant[]
-  }
   /** login → the backup copies whose tokens worked, in BACKUP_TYPES order */
   const backups = new Map<string, { copies: BackupCopy[]; at: number }>()
   const pendingBackups = new Map<string, Promise<BackupCopy[]>>()
@@ -271,6 +308,14 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
    * nothing new, and it would decide the channel had gone offline.
    */
   const passingPreroll = new Set<string>()
+  /** login → its ad break as last reported to onAd */
+  const adStates = new Map<string, AdState>()
+  const setAdState = (login: string | undefined, state: AdState): void => {
+    if (!login || (adStates.get(login) ?? null) === state) return
+    if (state) adStates.set(login, state)
+    else adStates.delete(login)
+    onAd(login, state)
+  }
 
   const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))])
 
@@ -283,16 +328,26 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
     return null
   }
 
-  async function backupMasterUrl(usher: string, type: BackupType): Promise<string | null> {
-    const login = isUsher(usher)?.[1].toLowerCase()
-    if (!login) return null
-    const headers = tokenHeaders.get(login) ?? { 'client-id': TWITCH_WEB_CLIENT_ID }
-    const tokenRes = await fetch('https://gql.twitch.tv/gql', {
+  async function requestToken(login: string, type: BackupType, headers: Record<string, string>): Promise<{ value: string; signature: string } | null> {
+    const res = await fetch('https://gql.twitch.tv/gql', {
       method: 'POST',
+      credentials: 'omit',
       headers: { ...headers, 'content-type': 'application/json' },
       body: accessTokenBody(login, type)
     })
-    const token = tokenRes.ok ? streamToken(await tokenRes.json()) : null
+    return res.ok ? streamToken(await res.json()) : null
+  }
+
+  async function backupMasterUrl(usher: string, type: BackupType): Promise<string | null> {
+    const login = isUsher(usher)?.[1].toLowerCase()
+    if (!login) return null
+    // Asked for as a viewer Twitch doesn't know: a token tied to the player's device ID comes with
+    // that device's ads (Dec 2026: an embed copy had ads with any device ID, none without one). The
+    // player's own headers are only the fallback, for when Twitch refuses the anonymous request.
+    const player = tokenHeaders.get(login)
+    const token =
+      (await requestToken(login, type, { 'client-id': player?.['client-id'] ?? TWITCH_WEB_CLIENT_ID })) ??
+      (player ? await requestToken(login, type, player) : null)
     if (!token) return null
     const url = new URL(usher)
     url.searchParams.set('sig', token.signature)
@@ -313,8 +368,7 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
     if (pending) return pending
     if (Date.now() - (backupFailedAt.get(login) ?? 0) < BACKUP_RETRY_MS) return Promise.resolve([])
     const run = (async (): Promise<BackupCopy[]> => {
-      const usher = usherUrls.get(login)
-      if (!usher) return []
+      const usher = usherUrls.get(login) ?? `https://usher.ttvnw.net/api/channel/hls/${encodeURIComponent(login)}.m3u8?${usherQuery}`
       const attempts = BACKUP_TYPES.map(async (type): Promise<BackupCopy | null> => {
         try {
           const url = await backupMasterUrl(usher, type)
@@ -347,8 +401,9 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
    * What the player is given for a media playlist, from `source` ('twitch' or a backup copy):
    * stitched into one continuous playlist (see stitchPlaylist) and recorded for adFreePlaylist.
    */
-  function serve(url: string, playlist: string, source: string): string {
+  function serve(url: string, playlist: string, source: string, ad: AdState = null): string {
     if (!hasSegments(playlist)) return playlist
+    setAdState(mediaInfo.get(url)?.login, ad)
     const stitched = stitchPlaylist(stitches.get(url), source, playlist)
     // Nothing new (a copy that's behind the one just played): give the player what it had.
     if (!stitched) return lastServed.get(url) ?? playlist
@@ -364,6 +419,23 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
   }
 
   /**
+   * Gets `login`'s backup copies and starts watching them (their playlists at every quality), ahead
+   * of the player. Twitch deals a new viewer's pre-roll to the whole connection: every copy asked for
+   * while it runs comes with it too, so there'd be nothing ad-free to switch to. A copy already being
+   * watched when the player starts stays ad-free (Dec 2026: 4 of 4 pre-rolls skipped this way, 0 of
+   * 8 with copies only asked for at the same time as the player's).
+   */
+  async function prepare(login: string): Promise<BackupCopy[]> {
+    const copies = await backupCopies(login)
+    const watch = (url: string): Promise<string> =>
+      fetch(url)
+        .then((r) => r.text())
+        .catch(() => '')
+    await Promise.all(copies.slice(0, 2).flatMap((c) => c.variants.filter((v) => v.resolution).map((v) => watch(v.url))))
+    return copies
+  }
+
+  /**
    * During an ad break: the first backup copy that's ad-free at the player's quality, else the
    * playlist with the ads cut out. When cutting leaves nothing (the break fills the whole playlist):
    * at the start that's a pre-roll, which is let through so the stream starts instead of reading as
@@ -372,6 +444,9 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
    */
   async function adFreePlaylist(url: string, playlist: string): Promise<string> {
     const info = mediaInfo.get(url)
+    // What the app's badge says while the break lasts.
+    const skipped: AdState = endsInAd(playlist) ? 'skipped' : null
+    const playing: AdState = endsInAd(playlist) ? 'playing' : null
     // Why no backup copy was used, for the log.
     let why = 'unknown stream'
     if (info) {
@@ -401,7 +476,7 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
           const type = typeName(copies[checks.indexOf(check)].type)
           // Logged when the copy changes, not on every playlist refresh (every ~2 s) of the break.
           if (stitches.get(url)?.source !== type) log(`${info.login} ${info.resolution || 'audio'}: ad break — playing the ad-free stream (${type})`)
-          return serve(url, text, type)
+          return serve(url, text, type, skipped)
         }
       }
       // A copy that no longer loads usually means its token expired, and one with ads may have been
@@ -414,15 +489,16 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
     }
     const who = info ? `${info.login} ${info.resolution || 'audio'}` : 'stream'
     const prerollKey = info?.login ?? url
-    if (passingPreroll.has(prerollKey)) return serve(url, playlist, 'twitch')
+    if (passingPreroll.has(prerollKey)) return serve(url, playlist, 'twitch', playing)
     const { text, removed } = stripTwitchAds(playlist)
     if (hasSegments(text)) {
       log(`${who}: no ad-free stream (${why}) — skipped ${removed} ad segment${removed === 1 ? '' : 's'}`)
-      return serve(url, text, 'twitch')
+      return serve(url, text, 'twitch', skipped)
     }
     const previous = lastServed.get(url)
     if (previous) {
       if (info) heldAt.set(info.login, Date.now())
+      setAdState(info?.login, skipped)
       log(`${who}: no ad-free stream (${why}) — holding the stream through the ad break`)
       return previous
     }
@@ -430,13 +506,14 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
     // this quality to hold, but the ads still mustn't play.
     if (info && Date.now() - (lastPlayedAt.get(info.login) ?? 0) < PLAYING_WINDOW_MS) {
       heldAt.set(info.login, Date.now())
+      setAdState(info.login, skipped)
       log(`${who}: no ad-free stream (${why}) — cut the ad break`)
       return text
     }
     log(`${who}: no ad-free stream yet (${why}) — playing the pre-roll so the stream starts`)
     if (passingPreroll.size > 50) passingPreroll.clear()
     passingPreroll.add(prerollKey)
-    return serve(url, playlist, 'twitch')
+    return serve(url, playlist, 'twitch', playing)
   }
 
   return {
@@ -463,12 +540,16 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
       const login = isUsher(url)?.[1].toLowerCase()
       if (!login) return
       usherUrls.set(login, url)
+      const query = new URL(url).searchParams
+      for (const k of ['sig', 'token', 'p', 'play_session_id']) query.delete(k)
+      usherQuery = query.toString()
       // A new player (the stream opened again): what an earlier player of this channel was doing
       // doesn't apply, or a pre-roll right after coming back would be taken for a mid-roll and cut
       // to nothing, which the player shows as offline.
       lastPlayedAt.delete(login)
       heldAt.delete(login)
       passingPreroll.delete(login)
+      setAdState(login, null)
       for (const v of parseMaster(master)) mediaInfo.set(v.url, { login, resolution: v.resolution, frameRate: v.frameRate, codec: v.codec })
       // Get the backup copies ready now, so a pre-roll (which comes with the very first playlist)
       // can be skipped at once instead of waiting on them while the player has nothing to show.
@@ -480,6 +561,12 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
       return serve(url, playlist, 'twitch')
     },
     backupMasterUrl,
+    prepare(login) {
+      return prepare(login.toLowerCase())
+    },
+    useCopies(login, copies) {
+      backups.set(login.toLowerCase(), { copies, at: Date.now() })
+    },
     holding(login) {
       // Playlists refresh every ~2 s, so a hold older than this has ended.
       return Date.now() - (heldAt.get(login.toLowerCase()) ?? 0) < 10_000

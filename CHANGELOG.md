@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.2-beta.2]
+
+### Fixed
+
+- **Twitch ads playing with the ad blocker on.** When Twitch opened a stream with an ad, it put that ad on every copy of the stream your connection asked for at that moment, so there was no ad-free copy to switch to and the ad played. StreamHub now starts an ad-free copy of the stream the moment you open a channel, before Twitch's player asks for its own, and plays that copy right away. The stream starts at once, and a small **Skipping ad** badge in the top-left corner of the player shows while Twitch's ad would have been playing. Ad-free copies are also now requested without your player's device ID, which Twitch used to attach your ads to them.
+- **The stream not starting after a Twitch ad that couldn't be skipped.** The player could stop on the ad's last frame instead of going on to the stream.
+
 ## [2.0.2-beta.1]
 
 ### Fixed

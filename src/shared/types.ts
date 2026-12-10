@@ -493,6 +493,10 @@ export interface Api {
   onCastStatus(cb: (s: CastStatus) => void): () => void
   /** A live Twitch player froze or showed an error; resolves true when it should be reloaded. */
   twitchStalled(login: string, reason: string): Promise<boolean>
+  /** A Twitch channel's ad break started, ended, or changed between skipped and not (see shared/twitchAdFilter.ts). */
+  onTwitchAd(cb: (e: { login: string; state: 'skipped' | 'playing' | null }) => void): () => void
+  /** A Twitch player is about to open: the ad filter gets ad-free copies of the stream ready first. */
+  twitchPrepare(login: string): void
   /** Adds the item to Watch Later, or removes it if it's already there. */
   toggleSaved(item: Omit<SavedItem, 'savedAt'>): Promise<void>
   removeSaved(id: string): Promise<void>

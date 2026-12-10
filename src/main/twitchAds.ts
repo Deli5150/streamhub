@@ -1,4 +1,4 @@
-import { session } from 'electron'
+import { BrowserWindow, session } from 'electron'
 import { TWITCH_PLAYER_PARTITION } from '@shared/urls'
 import { createTwitchAdFilter, isGql, isMediaPlaylist, isUsher } from '@shared/twitchAdFilter'
 import { getSettings } from './settings'
@@ -31,9 +31,13 @@ export function installTwitchAdFilter(userAgent: string): void {
   const ses = session.fromPartition(TWITCH_PLAYER_PARTITION)
   ses.setUserAgent(userAgent)
   // The filter's own requests (backup tokens and copies) skip the filter.
+  // Ad breaks show a "skipping ad" badge on the player (WebView.tsx).
   const f = (filter = createTwitchAdFilter(
     (input, init) => ses.fetch(input, { ...init, bypassCustomProtocolHandlers: true }),
-    (message) => console.log(`[twitch] ${message}`)
+    (message) => console.log(`[twitch] ${message}`),
+    (login, state) => {
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('twitch-ad', { login, state })
+    }
   ))
 
   ses.protocol.handle('https', async (req) => {
@@ -55,6 +59,11 @@ export function installTwitchAdFilter(userAgent: string): void {
     if (!isMediaPlaylist(url)) return res
     return replaceBody(res, await f.onMediaPlaylist(url, await res.text()))
   })
+}
+
+/** A Twitch player is about to open (see TwitchAdFilter.prepare). */
+export function prepareTwitchPlayer(login: string): void {
+  if (getSettings().blockTwitchAds) filter?.prepare(login).catch(() => {})
 }
 
 /**

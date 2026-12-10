@@ -168,7 +168,7 @@ describe('injected Twitch ad blocking', () => {
     expect(messages.some((m) => /ad-free stream \(embed\/web\)/.test(String((m as { log?: string }).log)))).toBe(true)
   })
 
-  it('passes the player’s token headers to workers, and workers use them for backup tokens', async () => {
+  it('passes the player’s token headers to workers, which keep them for when Twitch refuses an anonymous backup token', async () => {
     const { sandbox, blobs, workers } = await page()
     new (sandbox.Worker as new (url: string) => unknown)('https://static.twitchcdn.net/assets/worker.js')
     const body = JSON.stringify({ operationName: 'PlaybackAccessToken', variables: { login: 'somechannel', isLive: true } })
@@ -181,10 +181,21 @@ describe('injected Twitch ad blocking', () => {
     let stopped = false
     for (const l of w.listeners) l({ data: sent, stopImmediatePropagation: () => (stopped = true) })
     expect(stopped).toBe(true)
-    // ...which asks for backup tokens with the player's headers.
+    // ...which asks for backup tokens anonymously (a token tied to the player's device comes with its ads).
     await (w.sandbox.fetch as typeof fetch)(USHER)
     await tick()
-    expect(w.twitch.gqlHeaders[0]).toMatchObject({ 'client-id': 'cid', 'client-integrity': 'integrity' })
+    expect(w.twitch.gqlHeaders[0]).toEqual({ 'client-id': 'cid', 'content-type': 'application/json' })
+  })
+
+  it('gets backup copies going as the page opens and hands them to the player’s worker', async () => {
+    const { sandbox, workers } = await page()
+    await tick() // the page asks for them as soon as it opens, before the player's own stream
+    new (sandbox.Worker as new (url: string) => unknown)('https://static.twitchcdn.net/assets/worker.js')
+    const sent = workers[0].posted.find((m) => (m as { __shAdCopies?: unknown }).__shAdCopies) as {
+      __shAdCopies: { login: string; copies: { type: { playerType: string } }[] }
+    }
+    expect(sent.__shAdCopies.login).toBe('somechannel')
+    expect(sent.__shAdCopies.copies[0].type.playerType).toBe('embed')
   })
 
   it('relays the worker’s messages to the app and hides them from the player', async () => {

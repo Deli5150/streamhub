@@ -19,7 +19,7 @@ import { closePip, openPip, registerPipControls, setPipRenderer, setupAutoPip } 
 import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
 import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
-import { installTwitchAdFilter, twitchPlayerStalled } from './twitchAds'
+import { installTwitchAdFilter, prepareTwitchPlayer, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages, xPostDetail } from './providers/x'
 import { downloadMedia } from './download'
 import { X_TABS, type XTab } from '@shared/types'
@@ -254,6 +254,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('menubar-hide', () => hidePopup())
   ipcMain.handle('close-pip', () => void closePip())
+  ipcMain.on('twitch-prepare', (_, login: unknown) => typeof login === 'string' && prepareTwitchPlayer(login))
   ipcMain.handle('twitch-stalled', (_, login: unknown, reason: unknown) => typeof login === 'string' && twitchPlayerStalled(login, String(reason)))
   ipcMain.handle('chat-send', (_, t: unknown, text: unknown) =>
     isChatTarget(t) && typeof text === 'string' ? sendChat(t, text) : { ok: false, error: 'Bad request' }

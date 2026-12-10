@@ -60,12 +60,17 @@ export function twitchAdWorkerHook(lib: Lib, makeFetch: typeof filteredFetch): v
     if (!reported) post({ mode: 'worker' })
     reported = true
   })
-  // Token headers seen by the page (the player usually asks for its token there).
+  // Token headers seen by the page (the player usually asks for its token there), and the backup
+  // copies the page got going before the player started (see twitchAdPageHook).
   scope.addEventListener('message', (e) => {
-    const t = (e.data as { __shAdToken?: { login: string; headers: Record<string, string> } } | null)?.__shAdToken
-    if (!t) return
+    const data = e.data as {
+      __shAdToken?: { login: string; headers: Record<string, string> }
+      __shAdCopies?: { login: string; copies: AdFilter.BackupCopy[] }
+    } | null
+    if (data?.__shAdToken) filter.setTokenHeaders(data.__shAdToken.login, data.__shAdToken.headers)
+    else if (data?.__shAdCopies) filter.useCopies(data.__shAdCopies.login, data.__shAdCopies.copies)
+    else return
     e.stopImmediatePropagation()
-    filter.setTokenHeaders(t.login, t.headers)
   })
 }
 
@@ -86,6 +91,19 @@ export function twitchAdPageHook(lib: Lib, makeFetch: typeof filteredFetch, work
   const filter = lib.createTwitchAdFilter((input, init) => realFetch(input, init), (log) => report({ log }))
   const workers: Worker[] = []
   const tokens = new Map<string, Record<string, string>>()
+  // Backup copies of the channel, got going now, before the player asks for its own stream: Twitch
+  // deals a new viewer's pre-roll to every copy asked for after that (see TwitchAdFilter.prepare).
+  // The player's worker is handed them once they're ready.
+  const channel = new URLSearchParams(location.search).get('channel')?.toLowerCase()
+  let copies: AdFilter.BackupCopy[] | null = null
+  if (channel)
+    filter
+      .prepare(channel)
+      .then((c) => {
+        copies = c
+        for (const worker of workers) worker.postMessage({ __shAdCopies: { login: channel, copies: c } })
+      })
+      .catch(() => undefined)
   let mode: string | null = null
   const setMode = (m: string): void => {
     if (mode === m) return
@@ -152,6 +170,7 @@ export function twitchAdPageHook(lib: Lib, makeFetch: typeof filteredFetch, work
       else report(m)
     })
     for (const [login, headers] of tokens) worker.postMessage({ __shAdToken: { login, headers } })
+    if (channel && copies) worker.postMessage({ __shAdCopies: { login: channel, copies } })
     workers.push(worker)
     return worker
   } as unknown as typeof Worker

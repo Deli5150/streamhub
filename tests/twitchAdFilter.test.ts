@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTwitchAdFilter, type FilterFetch } from '../src/shared/twitchAdFilter'
+import { BACKUP_TYPES, createTwitchAdFilter, type FilterFetch } from '../src/shared/twitchAdFilter'
 
 // The whole filter against a fake Twitch: token requests, a master playlist, and media playlists
 // with and without stitched ad breaks.
@@ -58,20 +58,29 @@ describe('Twitch ad filter', () => {
     expect(log.some((m) => m.includes('playing the ad-free stream (embed/web)'))).toBe(true)
   })
 
-  it('reuses the player’s own token request headers for backup tokens', async () => {
-    const { fetch } = fakeTwitch(null)
+  it('asks for backup tokens anonymously, with the player’s headers only if Twitch refuses', async () => {
+    const { fetch } = fakeTwitch('')
     const headersSeen: Array<Record<string, string>> = []
+    let refuse = false
     const filter = createTwitchAdFilter(async (input, init) => {
-      if (input.startsWith('https://gql')) headersSeen.push(init?.headers as Record<string, string>)
+      if (input.startsWith('https://gql')) {
+        const h = init?.headers as Record<string, string>
+        headersSeen.push(h)
+        expect(init?.credentials).toBe('omit')
+        if (refuse && !h['client-integrity']) return new Response('{}', { status: 200 })
+      }
       return fetch(input, init)
     })
     const body = JSON.stringify({ operationName: 'PlaybackAccessToken', variables: { login: 'SomeChannel', isLive: true } })
-    const headers: Record<string, string> = { 'client-id': 'cid', 'client-integrity': 'integrity', cookie: 'nope' }
+    const headers: Record<string, string> = { 'client-id': 'cid', 'client-integrity': 'integrity', 'x-device-id': 'dev', cookie: 'nope' }
     filter.rememberTokenRequest((h) => headers[h], body)
-    filter.onMaster(USHER, masterWith(PLAYER_720))
-    await new Promise((r) => setTimeout(r, 10))
-    expect(headersSeen[0]).toMatchObject({ 'client-id': 'cid', 'client-integrity': 'integrity' })
-    expect(headersSeen[0]).not.toHaveProperty('cookie')
+    expect(await filter.backupMasterUrl(USHER, BACKUP_TYPES[0])).toBeTruthy()
+    // The player's device ID would bring its ads along.
+    expect(headersSeen.at(-1)).toEqual({ 'client-id': 'cid', 'content-type': 'application/json' })
+    refuse = true
+    expect(await filter.backupMasterUrl(USHER, BACKUP_TYPES[0])).toBeTruthy()
+    expect(headersSeen.at(-1)).toMatchObject({ 'client-id': 'cid', 'client-integrity': 'integrity', 'x-device-id': 'dev' })
+    expect(headersSeen.at(-1)).not.toHaveProperty('cookie')
   })
 
   it('cuts the ads when every backup copy has ads too', async () => {
@@ -105,6 +114,61 @@ describe('Twitch ad filter', () => {
     const after = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 3, 'Amazon'), seg('p', 5)].join('\n'))
     expect(after).toContain('p5.ts')
     expect(after).not.toMatch(/p5\.ts[\s\S]*Amazon/)
+  })
+
+  it('keeps the break where a let-through pre-roll ends and the stream begins, so the player moves on to it', async () => {
+    const { filter } = await started(null)
+    await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon'), seg('p', 3, 'Amazon')].join('\n'))
+    // Twitch marks the switch from the ad to the stream; without it the player stopped on the ad's last frame.
+    const after = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 3, 'Amazon'), '#EXT-X-DISCONTINUITY', seg('p', 5), seg('p', 7)].join('\n'))
+    expect(after).toMatch(/#EXT-X-DISCONTINUITY\n#EXT-X-PROGRAM-DATE-TIME:[^\n]*\n#EXTINF:2.000,live\nhttps:\/\/video-edge.example\/p5.ts/)
+    expect(after.match(/#EXT-X-DISCONTINUITY/g)).toHaveLength(1)
+    // ...and it stays there on later refreshes.
+    const later = await filter.onMediaPlaylist(PLAYER_720, [head, '#EXT-X-DISCONTINUITY', seg('p', 5), seg('p', 7), seg('p', 9)].join('\n'))
+    expect(later).toMatch(/#EXT-X-DISCONTINUITY\n[^\n]*\n[^\n]*\nhttps:\/\/video-edge.example\/p5.ts/)
+  })
+
+  it('says when an ad break is skipped, or reaches the player, and when it ends', async () => {
+    const { fetch } = fakeTwitch(null)
+    const events: string[] = []
+    const filter = createTwitchAdFilter(
+      fetch,
+      () => {},
+      (login, state) => events.push(`${login} ${state}`)
+    )
+    filter.onMaster(USHER, masterWith(PLAYER_720))
+    await new Promise((r) => setTimeout(r, 10))
+    await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon')].join('\n'))
+    await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon'), seg('p', 3, 'Amazon')].join('\n'))
+    expect(events).toEqual(['somechannel playing'])
+    // Twitch still announces the break, but the stream is back: over.
+    await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 3, 'Amazon'), seg('p', 5)].join('\n'))
+    expect(events).toEqual(['somechannel playing', 'somechannel null'])
+    await filter.onMediaPlaylist(PLAYER_720, [head, seg('p', 5), seg('p', 7)].join('\n'))
+    // A mid-roll cut out of the stream.
+    await filter.onMediaPlaylist(PLAYER_720, [head, seg('p', 7), adBreak, seg('p', 9, 'Amazon')].join('\n'))
+    expect(events.at(-1)).toBe('somechannel skipped')
+    await filter.onMediaPlaylist(PLAYER_720, [head, seg('p', 11), seg('p', 13)].join('\n'))
+    expect(events.at(-1)).toBe('somechannel null')
+  })
+
+  it('skips a pre-roll with the copies got going before the player, though later ones come with it', async () => {
+    let preroll = false
+    const fetched: string[] = []
+    const { fetch } = fakeTwitch([head, seg('b', 3), seg('b', 5)].join('\n'))
+    const filter = createTwitchAdFilter(async (input, init) => {
+      fetched.push(input)
+      // Once the player has its pre-roll, every copy asked for gets it too.
+      if (preroll && input.startsWith('https://gql')) return new Response(JSON.stringify({ data: { streamPlaybackAccessToken: null } }))
+      return fetch(input, init)
+    })
+    await filter.prepare('SomeChannel')
+    expect(fetched).toContain(BACKUP_720) // already being watched
+    preroll = true
+    filter.onMaster(USHER, masterWith(PLAYER_720))
+    const out = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon')].join('\n'))
+    expect(out).toContain('b5.ts')
+    expect(out).not.toContain('Amazon')
   })
 
   it("switches a let-through pre-roll to an ad-free copy as soon as there's one", async () => {
