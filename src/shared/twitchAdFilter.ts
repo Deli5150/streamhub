@@ -31,6 +31,8 @@ const BACKUP_TTL_MS = 10 * 60_000
 const BACKUP_WAIT_MS = 4_000
 /** After no backup token kind gave a copy, wait this long before trying them all again. */
 const BACKUP_RETRY_MS = 5_000
+/** During a break whose backup copies all have ads too, fresh copies are fetched this often. */
+const FRESH_COPIES_MS = 15_000
 /** A player given segments this recently is mid-stream, so an all-ad playlist is a mid-roll. */
 const PLAYING_WINDOW_MS = 30_000
 
@@ -262,6 +264,13 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
   const lastPlayedAt = new Map<string, number>()
   /** login → when its player was last held (given no new segments) through an ad break */
   const heldAt = new Map<string, number>()
+  /**
+   * Channels (or, unknown, media playlists) whose pre-roll is being let through (no ad-free copy when
+   * the stream opened): they keep getting Twitch's own playlist until the break ends, as it grows,
+   * at every quality. Holding them like a mid-roll would give the player a few seconds of ad and then
+   * nothing new, and it would decide the channel had gone offline.
+   */
+  const passingPreroll = new Set<string>()
 
   const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))])
 
@@ -347,8 +356,10 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
     stitches.set(url, stitched.state)
     if (lastServed.size > 200) lastServed.clear()
     lastServed.set(url, stitched.text)
+    // Only the stream itself counts as playing: a pre-roll let through at one quality isn't, or the
+    // same pre-roll at the next quality the player tries would be taken for a mid-roll.
     const login = mediaInfo.get(url)?.login
-    if (login) lastPlayedAt.set(login, Date.now())
+    if (login && !hasAds(playlist)) lastPlayedAt.set(login, Date.now())
     return stitched.text
   }
 
@@ -393,11 +404,17 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
           return serve(url, text, type)
         }
       }
-      // A copy that no longer loads usually means its token expired; fetch fresh ones next time.
-      if (failed) backups.delete(info.login)
+      // A copy that no longer loads usually means its token expired, and one with ads may have been
+      // dealt an ad break of its own: fetch fresh ones next time (each token is a new chance).
+      // At most every 15 s, so a long break doesn't ask Twitch for tokens on every refresh; every 5 s
+      // while a pre-roll plays, which Twitch tends to put on every copy for its first seconds.
+      const freshAfter = passingPreroll.has(info.login) ? BACKUP_RETRY_MS : FRESH_COPIES_MS
+      if (failed || (copies.length && Date.now() - (backups.get(info.login)?.at ?? 0) > freshAfter)) backups.delete(info.login)
       if (copies.length) why = `${copies.length === 1 ? 'the backup stream has' : `all ${copies.length} backup streams have`} ads too`
     }
     const who = info ? `${info.login} ${info.resolution || 'audio'}` : 'stream'
+    const prerollKey = info?.login ?? url
+    if (passingPreroll.has(prerollKey)) return serve(url, playlist, 'twitch')
     const { text, removed } = stripTwitchAds(playlist)
     if (hasSegments(text)) {
       log(`${who}: no ad-free stream (${why}) — skipped ${removed} ad segment${removed === 1 ? '' : 's'}`)
@@ -417,6 +434,8 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
       return text
     }
     log(`${who}: no ad-free stream yet (${why}) — playing the pre-roll so the stream starts`)
+    if (passingPreroll.size > 50) passingPreroll.clear()
+    passingPreroll.add(prerollKey)
     return serve(url, playlist, 'twitch')
   }
 
@@ -444,13 +463,21 @@ export function createTwitchAdFilter(fetch: FilterFetch, log: (message: string) 
       const login = isUsher(url)?.[1].toLowerCase()
       if (!login) return
       usherUrls.set(login, url)
+      // A new player (the stream opened again): what an earlier player of this channel was doing
+      // doesn't apply, or a pre-roll right after coming back would be taken for a mid-roll and cut
+      // to nothing, which the player shows as offline.
+      lastPlayedAt.delete(login)
+      heldAt.delete(login)
+      passingPreroll.delete(login)
       for (const v of parseMaster(master)) mediaInfo.set(v.url, { login, resolution: v.resolution, frameRate: v.frameRate, codec: v.codec })
       // Get the backup copies ready now, so a pre-roll (which comes with the very first playlist)
       // can be skipped at once instead of waiting on them while the player has nothing to show.
       backupCopies(login).catch(() => {})
     },
     async onMediaPlaylist(url, playlist) {
-      return hasAds(playlist) ? adFreePlaylist(url, playlist) : serve(url, playlist, 'twitch')
+      if (hasAds(playlist)) return adFreePlaylist(url, playlist)
+      passingPreroll.delete(mediaInfo.get(url)?.login ?? url)
+      return serve(url, playlist, 'twitch')
     },
     backupMasterUrl,
     holding(login) {

@@ -95,6 +95,53 @@ describe('Twitch ad filter', () => {
     expect(await filter.onMediaPlaylist(PLAYER_720, preroll)).toContain('p1.ts')
   })
 
+  it('keeps playing a let-through pre-roll as it grows, then the stream, so the player never sees it stop', async () => {
+    const { filter } = await started(null)
+    await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon')].join('\n'))
+    // Two seconds on, the ad has another segment: the player gets it, not the old playlist again.
+    const next = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon'), seg('p', 3, 'Amazon')].join('\n'))
+    expect(next).toContain('p3.ts')
+    // The break ends: the stream follows.
+    const after = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 3, 'Amazon'), seg('p', 5)].join('\n'))
+    expect(after).toContain('p5.ts')
+    expect(after).not.toMatch(/p5\.ts[\s\S]*Amazon/)
+  })
+
+  it("switches a let-through pre-roll to an ad-free copy as soon as there's one", async () => {
+    let backup: string | null = null
+    const { fetch } = fakeTwitch('')
+    const filter = createTwitchAdFilter(async (input, init) => {
+      if (input === BACKUP_720) return backup ? new Response(backup) : new Response('', { status: 404 })
+      return fetch(input, init)
+    })
+    filter.onMaster(USHER, masterWith(PLAYER_720))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon')].join('\n'))).toContain('p1.ts')
+    backup = [head, seg('b', 3), seg('b', 4)].join('\n')
+    await new Promise((r) => setTimeout(r, 5_100)) // the filter asks for copies again after a failed try
+    const out = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon'), seg('p', 3, 'Amazon')].join('\n'))
+    expect(out).toContain('b4.ts')
+  }, 10_000)
+
+  it("doesn't take a pre-roll for a mid-roll when the stream is opened again soon after", async () => {
+    const { filter } = await started(null)
+    await filter.onMediaPlaylist(PLAYER_720, [head, seg('p', 1), seg('p', 2)].join('\n'))
+    // Left and came back: a new player, a new usher request, its own playlist URL, and a pre-roll.
+    const again = 'https://use15.playlist.ttvnw.net/v1/playlist/player-720-again.m3u8'
+    filter.onMaster(USHER, masterWith(again))
+    const out = await filter.onMediaPlaylist(again, [head, adBreak, seg('p', 7, 'Amazon')].join('\n'))
+    expect(out).toContain('p7.ts') // something to play, not an empty playlist that reads as offline
+  })
+
+  it('lets a pre-roll through at the next quality the player tries too, instead of cutting it to nothing', async () => {
+    const PLAYER_360 = 'https://use15.playlist.ttvnw.net/v1/playlist/player-360.m3u8'
+    const { filter } = await started(null)
+    filter.onMaster(USHER, ['#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=3400000,RESOLUTION=1280x720,FRAME-RATE=60.000', PLAYER_720, '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,FRAME-RATE=30.000', PLAYER_360].join('\n'))
+    await filter.onMediaPlaylist(PLAYER_360, [head, adBreak, seg('p', 1, 'Amazon')].join('\n'))
+    const at720 = await filter.onMediaPlaylist(PLAYER_720, [head, adBreak, seg('p', 1, 'Amazon'), seg('p', 3, 'Amazon')].join('\n'))
+    expect(at720).toContain('p3.ts')
+  })
+
   it('builds a backup master URL with the new token for the same channel', async () => {
     const { filter } = await started('')
     const url = await filter.backupMasterUrl(USHER, { playerType: 'embed', platform: 'web' })

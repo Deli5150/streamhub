@@ -112,27 +112,39 @@ export function WebView({ platform, src, muted = false, volume, onVolumeChange, 
   // Live Twitch: the player sometimes freezes for good or stops at an error screen ("The browser
   // encountered an error while loading video") and only a reload brings it back (#17, #18). Checked
   // every 5 seconds: an error screen, or a playing video whose time hasn't moved for 20 seconds,
-  // reloads the page — unless the ad filter is holding it through an ad break, or it's paused.
+  // reloads the page — unless the ad filter is holding it through an ad break, or it's paused. So
+  // does the player's "is offline" screen while StreamHub knows the channel is live (up to 3 reloads
+  // in a row, in case the channel has just ended).
   const twitchLive = platform === 'twitch' && src.match(/^https:\/\/player\.twitch\.tv\/\?channel=([^&]+)/)?.[1]
+  const liveKeys = useUi((s) => s.app?.live)
+  const twitchIsLive = useRef(false)
+  twitchIsLive.current = Boolean(twitchLive && liveKeys?.[`twitch:${twitchLive.toLowerCase()}`])
   useEffect(() => {
     if (!ready || !twitchLive || inPip) return
     const el = ref.current
     let lastReload = 0
+    let offlineReloads = 0
     const timer = setInterval(async () => {
       const r = (await el
         ?.executeJavaScript(
           `(() => {
+            if (document.querySelector('.offline-embeds, .channel-status-info--offline')) return 'showed offline'
             const gate = document.querySelector('[data-a-target="player-overlay-content-gate"], .content-overlay-gate')
             if (gate && /error/i.test(gate.textContent || '')) return 'showed an error'
             const v = document.querySelector('video')
             if (!v || v.paused || v.ended) { window.__shStall = null; return null }
             const s = window.__shStall
-            if (!s || s.t !== v.currentTime) { window.__shStall = { t: v.currentTime, at: Date.now() }; return null }
+            if (!s || s.t !== v.currentTime) { window.__shStall = { t: v.currentTime, at: Date.now() }; return s ? 'playing' : null }
             return Date.now() - s.at > 20000 ? 'froze' : null
           })()`
         )
         .catch(() => null)) as string | null
-      if (!r || Date.now() - lastReload < 30_000) return
+      if (r === 'playing') offlineReloads = 0
+      if (!r || r === 'playing' || Date.now() - lastReload < 30_000) return
+      if (r === 'showed offline') {
+        if (!twitchIsLive.current || offlineReloads >= 3) return
+        offlineReloads++
+      }
       if (!(await window.api.twitchStalled(twitchLive, r))) return
       lastReload = Date.now()
       ref.current?.reload()

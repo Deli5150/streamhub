@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.2-beta.1]
+
+### Fixed
+
+- **Twitch streams showing "offline" after an ad.** When StreamHub couldn't skip the ad a Twitch stream opens with, the player got a few seconds of it and then nothing, and showed the channel as offline; leaving and coming back soon after could do the same. The opening ad now runs straight into the stream, coming back to a stream starts afresh, and StreamHub keeps looking for an ad-free copy while the ad plays and switches to it as soon as there is one, which cuts the ad short. If the player still says a live channel is offline, the stream reloads itself.
+
 ## [2.0.1]
 
 Everything from the 2.0.1 betas (2.0.1-beta.1 to 2.0.1-beta.18), for everyone.
