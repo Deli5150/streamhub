@@ -2,6 +2,29 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.2]
+
+Everything from the 2.0.2 betas (2.0.2-beta.1 to 2.0.2-beta.4), for everyone.
+
+### New
+
+- **StreamHub's own video controls, the same on every platform.** Twitch, YouTube, Kick, Rumble and X streams and videos now share one set of controls instead of each platform's own. They show while your mouse is over the video and fade after a few still seconds. Play/pause and volume are at the bottom left, then the time and a progress bar when the video can be scrubbed through (videos, and YouTube live streams you can rewind). A **LIVE** button jumps back to the live part of a stream if you've rewound or paused. Picture in Picture, Theater mode and Full screen are at the bottom right. Click the video to play or pause, or double-click it for full screen.
+- **Player settings** in the top right corner of the video: the platform player's own quality options and playback speed.
+- **Subtitles on YouTube**: a CC button beside the settings when a video has subtitles. Pick a language or turn them off, and change how they look under Options: font, color, size and opacity, background, window and edge style.
+- **One volume for every stream.** Set the volume on any stream, on any platform, and every stream you open after that plays at the same level. StreamHub remembers it when you quit. Muting a stream stays with that stream.
+- **Multi-View starts at your volume.** Every stream in Multi-View starts at the last volume you set. The mixer's **All streams** slider is that same volume, and changing one stream's level there makes it the level for the next streams you open, while the others keep theirs.
+- **Event banner on the home page.** Big streaming events pop up in the top right corner of Home, starting with **The Game Awards**: its logo and a countdown to the official livestream, in your own time zone. Once the show starts, **Join The Game Awards live stream** opens the official stream in StreamHub, even if you don't follow the channel, with Twitch and YouTube tabs to switch between. New events, like next year's show, are added online without an app update.
+
+### Changed
+
+- Picture in Picture and Theater mode moved from the stream's ⋯ menu onto the video's controls.
+
+### Fixed
+
+- **Twitch ads playing with the ad blocker on.** When Twitch opened a stream with an ad, it put that ad on every copy of the stream your connection asked for at that moment, so there was no ad-free copy to switch to. StreamHub now starts an ad-free copy of the stream the moment you open a channel and plays it right away, with a small **Skipping ad** badge in the top-left corner while Twitch's ad would have been playing.
+- **Twitch streams showing "offline" after an ad**, or when coming back to a stream soon after leaving it. If the player still says a live channel is offline, the stream reloads itself.
+- **The stream not starting after a Twitch ad that couldn't be skipped.** The player could stop on the ad's last frame instead of going on to the stream.
+
 ## [2.0.2-beta.4]
 
 ### New
