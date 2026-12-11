@@ -124,7 +124,7 @@ export function App(): React.JSX.Element {
         <main key={view.kind} className="ui-fade-in min-w-0 flex-1">
           {view.kind === 'home' && <Home />}
           {view.kind === 'accounts' && <Accounts />}
-          {view.kind === 'watch' && <Watch channelKey={view.key} offline={view.offline} />}
+          {view.kind === 'watch' && <Watch channelKey={view.key} offline={view.offline} also={view.with} />}
           {view.kind === 'multi' && <MultiView />}
           {view.kind === 'playlist' && <PlaylistView key={view.startId} startId={view.startId} />}
           {view.kind === 'queue' && <PlaylistView key="queue" source="queue" />}

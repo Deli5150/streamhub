@@ -7,6 +7,7 @@ import { savedTitle, useWatchLater } from '../lib/watchLater'
 import { ChannelsHandle } from './ChannelsDrawer'
 import { CoverFlow, type Cover } from './CoverFlow'
 import { HomeBackground } from './HomeBackground'
+import { EventBanner } from './EventBanner'
 import { useChannelMenu } from './channelMenu'
 import { LiveChannelCard } from './LiveChannelCard'
 import { Button } from './ui'
@@ -180,6 +181,7 @@ export function Home(): React.JSX.Element {
         )}
       </div>
       {connected && <ChannelsHandle />}
+      <EventBanner />
       {menu.element}
     </div>
   )

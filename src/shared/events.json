@@ -1,0 +1,28 @@
+{
+  "events": [
+    {
+      "id": "the-game-awards-2026",
+      "name": "The Game Awards",
+      "edition": "2026",
+      "logo": "https://static-cdn.jtvnw.net/jtv_user_pictures/32fad5b4-3e24-43bb-ae8f-73d39a525ba9-profile_image-300x300.png",
+      "announceFrom": "2026-11-26T00:00:00Z",
+      "startsAt": "2026-12-11T00:30:00Z",
+      "endsAt": "2026-12-11T05:30:00Z",
+      "schedule": "Opening act 4:30 PM PT · Show 5 PM PT",
+      "channels": [
+        {
+          "platform": "twitch",
+          "id": "thegameawards",
+          "displayName": "The Game Awards",
+          "avatarUrl": "https://static-cdn.jtvnw.net/jtv_user_pictures/32fad5b4-3e24-43bb-ae8f-73d39a525ba9-profile_image-300x300.png"
+        },
+        {
+          "platform": "youtube",
+          "id": "UCqDS7KWjAPKv-7ZSlro9OiQ",
+          "displayName": "The Game Awards",
+          "avatarUrl": "https://yt3.googleusercontent.com/KzOUi6qpXRUX5HeTwxwzeMK8R0PQpITR8ITjoo8MOIwtQOzGRBjcd6os5aR5WbLloLMR6DwNn30=s176-c-k-c0x00ffffff-no-rj"
+        }
+      ]
+    }
+  ]
+}

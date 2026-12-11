@@ -403,6 +403,23 @@ export interface AppState {
 
 export const channelKey = (platform: Platform, id: string): string => `${platform}:${id}`
 
+/** An event the home page announces (main/events.ts, shared/events.json). Times are ISO dates. */
+export interface StreamEvent {
+  id: string
+  name: string
+  /** e.g. the year */
+  edition?: string
+  logo?: string
+  /** The banner shows from here (a countdown) to endsAt. */
+  announceFrom?: string
+  startsAt: string
+  endsAt: string
+  /** A line about the schedule, e.g. "Opening act 4:30 PM PT · Show 5 PM PT". */
+  schedule?: string
+  /** The official streams, in order of preference: each can be watched, followed or not. */
+  channels: { platform: Platform; id: string; displayName: string; avatarUrl?: string }[]
+}
+
 /** A follow list with each channel once (the first time it appears), however the platform paged it. */
 export function uniqueChannels(channels: Channel[]): Channel[] {
   const seen = new Set<string>()
@@ -495,6 +512,8 @@ export interface Api {
   onCastStatus(cb: (s: CastStatus) => void): () => void
   /** A live Twitch player froze or showed an error; resolves true when it should be reloaded. */
   twitchStalled(login: string, reason: string): Promise<boolean>
+  /** Events for the home page's banner (main/events.ts). */
+  getEvents(): Promise<StreamEvent[]>
   /** A Twitch channel's ad break started, ended, or changed between skipped and not (see shared/twitchAdFilter.ts). */
   onTwitchAd(cb: (e: { login: string; state: 'skipped' | 'playing' | null }) => void): () => void
   /** A Twitch player is about to open: the ad filter gets ad-free copies of the stream ready first. */

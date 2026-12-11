@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.2-beta.4]
+
+### New
+
+- **Event banner on the home page.** Big streaming events pop up in the top right corner of Home. The first is **The Game Awards**: its logo and a countdown to the official livestream, in your own time zone. Once the show starts, **Join The Game Awards live stream** opens the official stream in StreamHub, even if you don't follow the channel, with Twitch and YouTube tabs to switch between. You can also pick a platform straight from the banner. Close the banner with its ×. New events, like next year's show, are added online without an app update.
+
 ## [2.0.2-beta.3]
 
 ### New

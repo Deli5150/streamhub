@@ -36,16 +36,24 @@ import { CHAT_INPUT_HIDDEN_CSS, ChatBox } from './ChatBox'
 import { CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
 
-export function Watch({ channelKey, offline }: { channelKey: string; offline?: boolean }): React.JSX.Element {
+export function Watch({ channelKey, offline, also }: { channelKey: string; offline?: boolean; also?: string[] }): React.JSX.Element {
   const { channel, live } = useChannel(channelKey)
   if (!channel) return <EmptyState icon={<RadioIcon className="size-8 text-tertiary" />} title="Channel not found" />
   if (!live || offline) return <ChannelPage channel={channel} live={live} />
-  return <LivePlayer channel={channel} live={live} />
+  return <LivePlayer channel={channel} live={live} also={also} />
 }
 
-/** Live members of the watched channel's combined group (watched channel first), else just it. */
-function useLiveMembers(channel: Channel): Channel[] {
+/**
+ * Live members of the watched channel's combined group (watched channel first), else just it.
+ * `also`: channels offered as tabs instead, followed or not (an event's official streams).
+ */
+function useLiveMembers(channel: Channel, also?: string[]): Channel[] {
   const app = useUi((s) => s.app)
+  if (app && also?.includes(channel.key)) {
+    const byKey = new Map([...(app.guests ?? []), ...app.channels].map((c) => [c.key, c]))
+    const others = also.map((k) => byKey.get(k)).filter((c): c is Channel => Boolean(c && c.key !== channel.key && app.live[c.key]))
+    return [channel, ...others]
+  }
   const group = app ? groupOf(app.settings.combined, channel.key) : undefined
   if (!app || !group) return [channel]
   const byKey = new Map(app.channels.map((c) => [c.key, c]))
@@ -53,7 +61,7 @@ function useLiveMembers(channel: Channel): Channel[] {
   return [channel, ...members.filter((c) => c.key !== channel.key)]
 }
 
-function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): React.JSX.Element {
+function LivePlayer({ channel, live, also }: { channel: Channel; live: LiveInfo; also?: string[] }): React.JSX.Element {
   const app = useUi((s) => s.app)
   const [chatOpen, setChatOpen] = useState(true)
   // Theater mode hides the sidebar (App.tsx) and chat; it stays on from stream to stream until turned off.
@@ -62,7 +70,7 @@ function LivePlayer({ channel, live }: { channel: Channel; live: LiveInfo }): Re
   const showChat = chatOpen && !theater
   useTheaterEsc(theater)
   // Combined channels: switch which member's stream plays and whose chat shows (independently).
-  const members = useLiveMembers(channel)
+  const members = useLiveMembers(channel, also)
   const [videoKey, setVideoKey] = useState(channel.key)
   const [chatKey, setChatKey] = useState(channel.key)
   // A link from the stream's description, open in the panel above the chat.

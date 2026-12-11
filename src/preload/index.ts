@@ -45,6 +45,7 @@ const api: Api = {
   castStop: () => ipcRenderer.invoke('cast-stop'),
   onCastStatus: (cb) => subscribe<CastStatus>('cast-status', cb),
   twitchStalled: (login, reason) => ipcRenderer.invoke('twitch-stalled', login, reason),
+  getEvents: () => ipcRenderer.invoke('get-events'),
   onTwitchAd: (cb) => subscribe<{ login: string; state: 'skipped' | 'playing' | null }>('twitch-ad', cb),
   twitchPrepare: (login) => ipcRenderer.send('twitch-prepare', login),
   setFullScreen: (on) => ipcRenderer.invoke('set-fullscreen', on),

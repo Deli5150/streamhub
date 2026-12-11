@@ -5,7 +5,8 @@ import type { AppState, Channel, CombinedGroup, LiveInfo, Platform } from '@shar
 export type View =
   | { kind: 'home' }
   /** `offline` shows the channel page (past videos) even while the channel is live */
-  | { kind: 'watch'; key: string; offline?: boolean }
+  /** `with`: other channels to offer as platform tabs, followed or not (an event's official streams). */
+  | { kind: 'watch'; key: string; offline?: boolean; with?: string[] }
   | { kind: 'multi' }
   /** Watch Later playlist, starting at `startId` */
   | { kind: 'playlist'; startId?: string }

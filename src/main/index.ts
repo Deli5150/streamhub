@@ -19,6 +19,7 @@ import { closePip, openPip, registerPipControls, setPipRenderer, setupAutoPip } 
 import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
 import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
+import { getEvents } from './events'
 import { installTwitchAdFilter, prepareTwitchPlayer, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages, xPostDetail } from './providers/x'
 import { downloadMedia } from './download'
@@ -254,6 +255,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('menubar-hide', () => hidePopup())
   ipcMain.handle('close-pip', () => void closePip())
+  ipcMain.handle('get-events', () => getEvents())
   ipcMain.on('twitch-prepare', (_, login: unknown) => typeof login === 'string' && prepareTwitchPlayer(login))
   ipcMain.handle('twitch-stalled', (_, login: unknown, reason: unknown) => typeof login === 'string' && twitchPlayerStalled(login, String(reason)))
   ipcMain.handle('chat-send', (_, t: unknown, text: unknown) =>
