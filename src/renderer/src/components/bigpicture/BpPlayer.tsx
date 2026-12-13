@@ -28,6 +28,39 @@ const SEEK_STEP = 10
 const VIDEO = `[...document.querySelectorAll('video')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]`
 const STATE = `(() => { const v = ${VIDEO}; return v ? [v.paused, v.currentTime, v.duration] : null })()`
 const TOGGLE = `(() => { const v = ${VIDEO}; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause() })()`
+/**
+ * The picture's health: [paused, time, frames shown so far, page visible, has data]. Frames are
+ * counted with requestVideoFrameCallback, which only fires for frames that reach the screen.
+ */
+const PICTURE = `(() => { const v = ${VIDEO}; if (!v) return null
+  let w = window.__shPicture
+  if (!w || w.v !== v) {
+    w = window.__shPicture = { v, n: 0 }
+    const count = () => { w.n++; v.requestVideoFrameCallback(count) }
+    v.requestVideoFrameCallback(count)
+  }
+  return [v.paused, v.currentTime, w.n, document.visibilityState === 'visible', v.readyState >= 2] })()`
+const directFrames = new WeakMap<HTMLVideoElement, { n: number }>()
+const directPicture = (v: HTMLVideoElement): Picture => {
+  let w = directFrames.get(v)
+  if (!w) {
+    const c = { n: 0 }
+    const count = (): void => {
+      c.n++
+      v.requestVideoFrameCallback(count)
+    }
+    v.requestVideoFrameCallback(count)
+    directFrames.set(v, (w = c))
+  }
+  return [v.paused, v.currentTime, w.n, document.visibilityState === 'visible', v.readyState >= 2]
+}
+type Picture = [paused: boolean, time: number, frames: number, visible: boolean, hasData: boolean]
+/** How often the picture is checked, and how many checks in a row without a frame rebuild the player. */
+const PICTURE_CHECK_MS = 4000
+const PICTURE_STRIKES = 2
+/** Rebuilds in a row (without the picture coming back) before giving up, until the next video. */
+const MAX_REBUILDS = 4
+
 const seekBy = (dt: number): string => `(() => { const dt = ${dt}; const yt = document.getElementById('movie_player')
   if (yt && typeof yt.seekTo === 'function') { yt.seekTo(yt.getCurrentTime() + dt, true); return }
   const v = ${VIDEO}; if (v && Number.isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration - 1, v.currentTime + dt)) })()`
@@ -189,6 +222,54 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
     return () => clearInterval(timer)
   }, [poll, playingId])
 
+  // ---------- Keeping the picture ----------
+  // In Steam's Game Mode the picture could go black a minute or so in while the stream played on
+  // underneath (its time moving, its sound going): the frames stopped reaching the screen. So the
+  // picture is watched: a playing video whose time moves but shows no new frame for two checks in
+  // a row has its player rebuilt, as it is right after Chromium's GPU process goes away. The screen
+  // is also kept on while something plays, so Steam doesn't dim it and switch it off.
+  const [rebuild, setRebuild] = useState(0)
+  const rebuilds = useRef(0)
+  useEffect(() => {
+    rebuilds.current = 0
+  }, [playingId])
+  const rebuildPlayer = useCallback((why: string) => {
+    if (rebuilds.current >= MAX_REBUILDS) return
+    rebuilds.current++
+    console.warn(`[bp-player] ${why}; rebuilding the player (${rebuilds.current} of ${MAX_REBUILDS})`)
+    // A video picks up where it got to (its progress is saved as it plays).
+    if (progressKeyRef.current) setStartAt(resumePosition(progressKeyRef.current))
+    setRebuild((n) => n + 1)
+  }, [])
+  useEffect(
+    () =>
+      window.api.onGpuGone(() => {
+        setTimeout(() => rebuildPlayer('GPU process went away'), 1000)
+      }),
+    [rebuildPlayer]
+  )
+  useEffect(() => {
+    let last: Picture | null = null
+    let strikes = 0
+    const timer = setInterval(async () => {
+      const now = (await run(PICTURE, directPicture).catch(() => null)) as Picture | null
+      const before = last
+      last = now
+      if (!now || !before || now[0] || !now[3] || !now[4]) return void (strikes = 0)
+      const moved = now[1] - before[1] > 1
+      if (now[2] !== before[2] || !moved) {
+        if (now[2] !== before[2]) rebuilds.current = 0
+        strikes = 0
+        return
+      }
+      if (++strikes < PICTURE_STRIKES) return
+      strikes = 0
+      last = null
+      rebuildPlayer(`no picture for ${(PICTURE_CHECK_MS * PICTURE_STRIKES) / 1000} s while playing`)
+    }, PICTURE_CHECK_MS)
+    return () => clearInterval(timer)
+  }, [run, rebuildPlayer, playingId, rebuild])
+
   // ---------- Controls overlay ----------
   const [shown, setShown] = useState(true)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -209,6 +290,11 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
   useEffect(() => {
     if (shown) requestAnimationFrame(() => focusFirst())
   }, [shown])
+  const playingNow = Boolean(state && !state.paused)
+  useEffect(() => {
+    window.api.keepAwake(playingNow)
+  }, [playingNow])
+  useEffect(() => () => window.api.keepAwake(false), [])
 
   const chatAvailable = Boolean(playing?.chat)
   const [qrOpen, setQrOpen] = useState(false)
@@ -288,7 +374,7 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
           </div>
         ) : playing.src ? (
           <WebView
-            key={playing.src}
+            key={`${playing.src}#${rebuild}`}
             platform={playing.platform}
             src={playing.live ? playing.src : withStartTime(playing.src, startAt)}
             resumeAt={playing.live ? undefined : startAt}
@@ -298,7 +384,7 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
             className="size-full"
           />
         ) : playing.hls ? (
-          <HlsVideo key={playing.hls} src={playing.hls} startAt={startAt} onProgress={onProgress} onEnded={onEnded} controls={false} sharedVolume className="bg-black" />
+          <HlsVideo key={`${playing.hls}#${rebuild}`} src={playing.hls} startAt={startAt} onProgress={onProgress} onEnded={onEnded} controls={false} sharedVolume className="bg-black" />
         ) : null}
 
         {/* Controls */}

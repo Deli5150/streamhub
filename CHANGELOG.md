@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.3-beta.1]
+
+### Fixed
+
+- **Big Picture on SteamOS: streams no longer go black after a minute.** In Steam's Game Mode, a stream could play for a minute or so and then turn into a black screen. Big Picture now keeps an eye on the picture: if a stream is still playing but no new frames reach the screen, its player is rebuilt by itself within a few seconds, and videos pick up where they were. The same happens right away if the graphics part of StreamHub restarts. The screen is also kept on while something plays.
+- On the Steam version, these recoveries are written to `last-run.log` (in `~/.local/share/StreamHub`), so a stream that still goes black can be looked into.
+
 ## [2.0.2]
 
 Everything from the 2.0.2 betas (2.0.2-beta.1 to 2.0.2-beta.4), for everyone.

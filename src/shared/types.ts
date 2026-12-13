@@ -518,6 +518,10 @@ export interface Api {
   onTwitchAd(cb: (e: { login: string; state: 'skipped' | 'playing' | null }) => void): () => void
   /** A Twitch player is about to open: the ad filter gets ad-free copies of the stream ready first. */
   twitchPrepare(login: string): void
+  /** Keeps the screen on (no dimming or sleep) while true: a player is playing in Big Picture. */
+  keepAwake(on: boolean): void
+  /** Chromium's GPU process went away (and restarts): players may need rebuilding to show a picture again. */
+  onGpuGone(cb: () => void): () => void
   /** Adds the item to Watch Later, or removes it if it's already there. */
   toggleSaved(item: Omit<SavedItem, 'savedAt'>): Promise<void>
   removeSaved(id: string): Promise<void>

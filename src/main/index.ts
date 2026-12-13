@@ -1,5 +1,5 @@
 import { iconForNewWindow, startAppIcon } from './appIcon'
-import { app, BrowserWindow, ipcMain, session, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, ipcMain, powerSaveBlocker, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
 import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategory, type Platform, type Settings } from '@shared/types'
 import { setupAppMenu } from './appMenu'
@@ -137,9 +137,10 @@ function createWindow(): BrowserWindow {
   // Linux with the Steam copy, or in Game Mode: controllers are also read from the input devices.
   if (process.platform === 'linux' && (GAME_MODE || BIG_PICTURE_ONLY)) {
     const stopPads = startLinuxPads(win.webContents)
-    // What the Steam keyboard sends to Big Picture's text boxes (lib/bigPicture.ts), into the log.
+    // What the Steam keyboard sends to Big Picture's text boxes (lib/bigPicture.ts), and the
+    // player's rebuilds when its picture is lost (BpPlayer.tsx), into the log.
     win.webContents.on('console-message', (e) => {
-      if (e.message.startsWith('[bp-typing]')) console.log(e.message)
+      if (e.message.startsWith('[bp-typing]') || e.message.startsWith('[bp-player]')) console.log(e.message)
     })
     win.on('closed', stopPads)
   }
@@ -256,6 +257,8 @@ function registerIpc(): void {
   ipcMain.handle('menubar-hide', () => hidePopup())
   ipcMain.handle('close-pip', () => void closePip())
   ipcMain.handle('get-events', () => getEvents())
+  // A player is on screen and playing (Big Picture): the screen stays on (no dimming or sleep).
+  ipcMain.on('keep-awake', (e, on: unknown) => keepAwake(e.sender, on === true))
   ipcMain.on('twitch-prepare', (_, login: unknown) => typeof login === 'string' && prepareTwitchPlayer(login))
   ipcMain.handle('twitch-stalled', (_, login: unknown, reason: unknown) => typeof login === 'string' && twitchPlayerStalled(login, String(reason)))
   ipcMain.handle('chat-send', (_, t: unknown, text: unknown) =>
@@ -352,7 +355,40 @@ app.on('second-instance', () => {
   else start(createWindow())
 })
 
+/** Players keeping the screen on, by the page that asked (one blocker for all of them). */
+const awake = new Set<number>()
+let awakeBlocker: number | null = null
+function keepAwake(sender: Electron.WebContents, on: boolean): void {
+  if (on && !awake.has(sender.id)) {
+    awake.add(sender.id)
+    sender.once('destroyed', () => keepAwake(sender, false))
+  } else if (!on) awake.delete(sender.id)
+  if (awake.size && awakeBlocker === null) awakeBlocker = powerSaveBlocker.start('prevent-display-sleep')
+  else if (!awake.size && awakeBlocker !== null) {
+    powerSaveBlocker.stop(awakeBlocker)
+    awakeBlocker = null
+  }
+}
+
+/**
+ * Chromium's processes going away: into the log (last-run.log on Steam, and Feedback), and the
+ * windows are told when the GPU process goes, since a player's picture can stay black after it
+ * restarts (Steam's Game Mode) until the player is rebuilt. A window's own page is reloaded.
+ */
+function watchProcesses(): void {
+  app.on('child-process-gone', (_, d) => {
+    console.warn(`[process] ${d.type}${d.name ? ` (${d.name})` : ''} ${d.reason}, exit code ${d.exitCode}`)
+    if (d.type === 'GPU') for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('gpu-gone')
+  })
+  app.on('render-process-gone', (_, contents, d) => {
+    console.warn(`[process] page ${d.reason} (exit code ${d.exitCode}): ${contents.getType()} ${contents.getURL().slice(0, 80)}`)
+    const win = BrowserWindow.fromWebContents(contents)
+    if (win && win.webContents === contents && d.reason !== 'clean-exit') setTimeout(() => !contents.isDestroyed() && contents.reload(), 500)
+  })
+}
+
 app.whenReady().then(() => {
+  watchProcesses()
   // The keychain read for saved sign-ins (Google) runs alongside startup rather than when first needed.
   store.warmSecrets()
   setupSessions()
