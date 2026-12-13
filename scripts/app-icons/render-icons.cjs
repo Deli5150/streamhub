@@ -6,6 +6,8 @@
 //                   icon is drawn at 5/6 size (its middle 80% shows), over a blurred, enlarged copy
 // plus icons.json (id, name, group in order). Run with Electron:
 //   electron render-icons.cjs <streamhub|apollo|watchlist> <out dir>
+// StreamHub's colour icons (color-*) are then replaced by recolour.py: the original icon itself in
+// each colour, so they match it exactly. Run it after copying these into place.
 const { app, BrowserWindow } = require('electron')
 const fs = require('fs')
 const path = require('path')

@@ -250,7 +250,7 @@ function AppIconPicker({ picked, holidays }: { picked: string; holidays: boolean
                 style={styles.iconCell}
               >
                 <View style={[styles.iconRing, { borderColor: picked === i.id ? c.accent : 'transparent' }]}>
-                  <Image source={APP_ICON_IMAGES[i.id]} style={[styles.iconImage, i.id === 'default' && { transform: [{ scale: 1.22 }] }]} />
+                  <Image source={APP_ICON_IMAGES[i.id]} style={[styles.iconImage, (i.id === 'default' || i.id.startsWith('color-')) && { transform: [{ scale: 1.22 }] } /* the original and its recolours carry the macOS margin */]} />
                 </View>
                 <Text numberOfLines={1} style={{ color: c.fg, fontSize: 11.5 }}>{i.name}</Text>
               </Pressable>

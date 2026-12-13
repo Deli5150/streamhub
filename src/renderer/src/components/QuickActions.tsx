@@ -222,7 +222,7 @@ function AppIconSection(): React.JSX.Element {
                   className="flex flex-col items-center gap-1.5"
                 >
                   <span className={`relative block size-16 rounded-[22%] transition-shadow ${picked === i.id ? 'ring-2 ring-accent ring-offset-2 ring-offset-background' : 'hover:ring-1 hover:ring-secondary'}`}>
-                    <img src={iconPicture(i.id)} alt="" className={`size-16 rounded-[22%] ${i.id === 'default' ? 'scale-[1.22]' : ''}`} draggable={false} />
+                    <img src={iconPicture(i.id)} alt="" className={`size-16 rounded-[22%] ${i.id === 'default' || i.id.startsWith('color-') ? 'scale-[1.22]' /* the original and its recolours carry the macOS margin */ : ''}`} draggable={false} />
                     {picked === i.id && <SelectedCheck className="-right-1 -top-1" />}
                   </span>
                   <span className="text-small text-primary">{i.name}</span>

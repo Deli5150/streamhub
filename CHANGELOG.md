@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.3-beta.2]
+
+### Changed
+
+- **The colour app icons are now exact copies of the original icon, just in other colours.** Ember, Toxic, Amethyst, Gold, Sakura, Silver, Arctic and Daylight now have the original's exact shape, size, glow and margins, on desktop, iPhone and Android. Before, their bubble was drawn smaller than the original's. In Settings → App Icon they also show at the same size as the original.
+
 ## [2.0.3-beta.1]
 
 ### Fixed
