@@ -123,7 +123,7 @@ export function StreamMenu({ channel, live, onReload }: { channel: Channel; live
         icon: muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />,
         onSelect: () => void window.api.toggleMute(channel.key)
       },
-      { label: 'Reload stream', icon: <RotateCwIcon className="size-3.5" />, onSelect: onReload, title: 'Reload the stream (when it stops or freezes)' }
+      { label: 'Reload stream', icon: <RotateCwIcon className="size-3.5" />, onSelect: onReload, title: `Reload the stream when it stops or freezes (${/^Mac/.test(navigator.platform) ? '⌘R' : 'Ctrl+R'})` }
     ]
   ]
 

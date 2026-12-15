@@ -35,6 +35,7 @@ import { WebView, type PageHandle } from './WebView'
 import { CHAT_INPUT_HIDDEN_CSS, ChatBox } from './ChatBox'
 import { CastingView } from './Cast'
 import { useCastPlayback } from '../lib/cast'
+import { onReloadStream } from '../lib/shortcuts'
 
 export function Watch({ channelKey, offline, also }: { channelKey: string; offline?: boolean; also?: string[] }): React.JSX.Element {
   const { channel, live } = useChannel(channelKey)
@@ -112,6 +113,8 @@ function LivePlayer({ channel, live, also }: { channel: Channel; live: LiveInfo;
   }
   // Reload: a fresh player for a stream that stopped or froze (the platform's player rarely recovers on its own).
   const [reloads, setReloads] = useState(0)
+  // ⌘R / Ctrl+R does the same as the menu's Reload stream.
+  useEffect(() => onReloadStream(() => setReloads((n) => n + 1)), [])
   const [aboutOpen, setAboutOpen] = useState(false)
   useEffect(() => setAboutOpen(false), [videoChannel.key])
   const scrollRef = useRef<HTMLDivElement>(null)

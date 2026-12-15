@@ -522,6 +522,8 @@ export interface Api {
   keepAwake(on: boolean): void
   /** Chromium's GPU process went away (and restarts): players may need rebuilding to show a picture again. */
   onGpuGone(cb: () => void): () => void
+  /** ⌘R / Ctrl+R from the View menu: reload the stream being watched. */
+  onReloadStream(cb: () => void): () => void
   /** Adds the item to Watch Later, or removes it if it's already there. */
   toggleSaved(item: Omit<SavedItem, 'savedAt'>): Promise<void>
   removeSaved(id: string): Promise<void>

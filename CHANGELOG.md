@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.3-beta.3]
+
+### New
+
+- **⌘R (Ctrl+R on Windows and Linux) reloads the stream you're watching**, the same as Reload stream in the stream's menu. It works even while you've clicked into the stream, and in Big Picture too. Away from a stream, it reloads the page as before.
+
 ## [2.0.3-beta.2]
 
 ### Changed

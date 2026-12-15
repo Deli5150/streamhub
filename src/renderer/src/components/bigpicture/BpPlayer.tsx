@@ -7,6 +7,7 @@ import { focusFirst, focusId, useBp, useBpInput, type BpRoute } from '../../lib/
 import { groupOf } from '../../lib/combined'
 import { progressKey, resumePosition, useVodProgress, withStartTime } from '../../lib/vodProgress'
 import { savedTitle } from '../../lib/watchLater'
+import { onReloadStream } from '../../lib/shortcuts'
 import { formatViewers, uptime, useUi } from '../../store'
 import { ChannelAvatar } from '../ChannelAvatar'
 import { clockText } from '../Chapters'
@@ -233,10 +234,13 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
   useEffect(() => {
     rebuilds.current = 0
   }, [playingId])
-  const rebuildPlayer = useCallback((why: string) => {
-    if (rebuilds.current >= MAX_REBUILDS) return
-    rebuilds.current++
-    console.warn(`[bp-player] ${why}; rebuilding the player (${rebuilds.current} of ${MAX_REBUILDS})`)
+  const rebuildPlayer = useCallback((why: string, asked = false) => {
+    // Automatic rebuilds are capped; one you ask for (⌘R / Ctrl+R) always happens.
+    if (!asked) {
+      if (rebuilds.current >= MAX_REBUILDS) return
+      rebuilds.current++
+    }
+    console.warn(`[bp-player] ${why}; rebuilding the player${asked ? '' : ` (${rebuilds.current} of ${MAX_REBUILDS})`}`)
     // A video picks up where it got to (its progress is saved as it plays).
     if (progressKeyRef.current) setStartAt(resumePosition(progressKeyRef.current))
     setRebuild((n) => n + 1)
@@ -248,6 +252,7 @@ export function BpPlayer({ route }: { route: Extract<BpRoute, { kind: 'live' | '
       }),
     [rebuildPlayer]
   )
+  useEffect(() => onReloadStream(() => rebuildPlayer('reload asked for', true)), [rebuildPlayer])
   useEffect(() => {
     let last: Picture | null = null
     let strikes = 0

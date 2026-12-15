@@ -50,6 +50,7 @@ const api: Api = {
   twitchPrepare: (login) => ipcRenderer.send('twitch-prepare', login),
   keepAwake: (on) => ipcRenderer.send('keep-awake', on),
   onGpuGone: (cb) => subscribe<void>('gpu-gone', cb),
+  onReloadStream: (cb) => subscribe<void>('reload-stream', cb),
   setFullScreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
   playerClosed: () => ipcRenderer.invoke('player-closed'),
   launchBigPicture: () => ipcRenderer.invoke('launch-big-picture'),

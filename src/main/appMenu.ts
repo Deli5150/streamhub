@@ -25,7 +25,31 @@ export function setupAppMenu(getMainWindow: () => BrowserWindow | null): void {
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
     { role: 'fileMenu' },
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    {
+      // ⌘R / Ctrl+R reloads the stream you're watching (the renderer reloads the page when there's
+      // none, as the stock View menu did). It's a menu accelerator, so it works over a focused stream.
+      label: 'View',
+      submenu: [
+        {
+          label: 'Reload Stream',
+          accelerator: 'CmdOrCtrl+R',
+          click: (_item, focused) => {
+            // Other windows (the menu bar popup) reload themselves, as before.
+            const main = getMainWindow()
+            if (focused instanceof BrowserWindow && focused !== main) focused.webContents.reload()
+            else main?.webContents.send('reload-stream')
+          }
+        },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' }
+      ]
+    },
     {
       label: 'Controls',
       submenu: [

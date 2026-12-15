@@ -26,3 +26,18 @@ export function eventToAccelerator(e: KeyboardEvent): string | null {
   if (!key) return null
   return [e.metaKey && 'Command', e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+')
 }
+
+/**
+ * ⌘R / Ctrl+R (View → Reload Stream). The open player claims it with `onReloadStream`; with no
+ * player open the whole page reloads, as the stock View menu's Reload did.
+ */
+const streamReloaders: Array<() => void> = []
+export function onReloadStream(fn: () => void): () => void {
+  streamReloaders.push(fn)
+  return () => void streamReloaders.splice(streamReloaders.indexOf(fn), 1)
+}
+export function reloadStream(): void {
+  const latest = streamReloaders[streamReloaders.length - 1]
+  if (latest) latest()
+  else window.location.reload()
+}

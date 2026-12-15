@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { CircleUserIcon, HomeIcon, LayoutGridIcon, ListVideoIcon } from 'lucide-react'
 import { useQueue } from './lib/queue'
 import { applyColorway } from './lib/theme'
+import { reloadStream } from './lib/shortcuts'
 import { applySystemAppearance, useUi } from './store'
 import { openPipFor } from './components/channelMenu'
 import { CombineDialog } from './components/CombineDialog'
@@ -31,6 +32,8 @@ export function App(): React.JSX.Element {
 
   // Big Picture has its own TV look: no theme (colors, styled fonts, shapes or icons) while it's open.
   useEffect(() => applyColorway(bigPicture ? 'default' : theme), [theme, bigPicture])
+
+  useEffect(() => window.api.onReloadStream(reloadStream), [])
 
   // Shortcuts arrive from the native Controls menu (so they work even over a focused stream).
   useEffect(
