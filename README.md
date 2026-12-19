@@ -4,6 +4,16 @@ A Twitch-style desktop app that puts the channels you follow on **Twitch, YouTub
 
 No developer keys, client IDs or `.env` file. You sign in on each platform's own website inside the app, and StreamHub reads the channels you follow from your signed-in session.
 
+![StreamHub's home screen: followed channels that are live in the sidebar, Watch Later at the top, and the most-watched live channels below](docs/screenshots/home.jpg)
+
+| Watching a stream, with chat | Multi-view: up to 4 streams at once |
+|---|---|
+| ![A live Twitch stream with its chat, and buttons to switch to the channel's YouTube stream](docs/screenshots/watch.jpg) | ![Four live streams from Twitch and Kick side by side, with chat](docs/screenshots/multiview.jpg) |
+
+**Big Picture mode**, for a TV and a game controller:
+
+![Big Picture mode: a full-screen, TV-style home with the live channels in rows](docs/screenshots/bigpicture.jpg)
+
 ## Install
 
 Download the installer for your device from the **[latest release](../../releases/latest)**. Each one works on every processor type. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
