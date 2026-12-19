@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { BrowserWindow, ipcMain, screen, session, webContents, type IpcMainEvent, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, screen, session, webContents, WebContentsView, type IpcMainEvent, type WebContents } from 'electron'
 import { PLATFORMS, type Platform } from '@shared/types'
 import { showMainWindow } from './hub'
 import { partitionFor, TWITCH_PLAYER_PARTITION } from '@shared/urls'
@@ -11,6 +11,11 @@ import { getSettings } from './settings'
 // just its video, and preload/pip.ts draws StreamHub's controls over it (iOS-style: close and stash,
 // speed, sound, back to the app, ±15s, play/pause and a scrubber). Chromium's built-in PiP window
 // isn't used: its look and controls can't be changed.
+//
+// A player page doesn't fill the frameless window exactly: it sits in a view one pixel taller than the
+// window (the extra row is clipped). A page whose size is exactly its window's (outerHeight ===
+// innerHeight, as in a headless browser) fails YouTube's bot check, and YouTube then stops sending the
+// video after its first 30 seconds or so: the stream froze and then went blank.
 
 const PIP_PRELOAD = path.join(__dirname, '../preload/pip.js')
 const START_TIMEOUT_MS = 30_000
@@ -79,6 +84,8 @@ const CURRENT_TIME =`document.querySelector('video[data-sh-pip]')?.currentTime ?
 
 interface Pip {
   win: BrowserWindow
+  /** The page playing in it: the player view's, or the window's own (the app's page, for HLS). */
+  contents: WebContents
   url: string
   live: boolean
   /** Where it sat before being stashed at the side of the screen. */
@@ -106,7 +113,7 @@ export async function closePip(): Promise<number | null> {
   if (!was) return null
   let at: number | null = null
   if (!was.win.isDestroyed()) {
-    if (!was.live) at = await Promise.race([was.win.webContents.executeJavaScript(CURRENT_TIME).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 300))])
+    if (!was.live && !was.contents.isDestroyed()) at = await Promise.race([was.contents.executeJavaScript(CURRENT_TIME).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 300))])
     if (!was.win.isDestroyed()) was.win.destroy()
   }
   broadcast(null)
@@ -159,19 +166,41 @@ export async function openPip({
     hasShadow: true,
     backgroundColor: '#000000',
     title: 'Picture in Picture',
-    webPreferences: {
-      ...(hls ? {} : { partition: partitionFor(platform, url, getSettings().blockTwitchAds) }),
-      preload: PIP_PRELOAD,
-      contextIsolation: true,
-      sandbox: true,
-      backgroundThrottling: false
-    }
+    // The app's own page (HLS) plays in the window itself; a player page in a view (below).
+    webPreferences: hls ? { preload: PIP_PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false } : { sandbox: true }
   })
+  // A stream's player page goes in a view (see the top of this file); the app's own page (HLS) is
+  // the window's, as it has no such check.
+  const view = hls
+    ? null
+    : new WebContentsView({
+        webPreferences: {
+          partition: partitionFor(platform, url, getSettings().blockTwitchAds),
+          preload: PIP_PRELOAD,
+          contextIsolation: true,
+          sandbox: true,
+          backgroundThrottling: false
+        }
+      })
+  const contents = view?.webContents ?? win.webContents
+  if (view) {
+    view.setBackgroundColor('#000000')
+    win.contentView.addChildView(view)
+    const fit = (): void => {
+      const [width, height] = win.getContentSize()
+      view.setBounds({ x: 0, y: 0, width, height: height + 1 })
+    }
+    fit()
+    win.on('resize', fit)
+    win.on('closed', () => {
+      if (!contents.isDestroyed()) contents.close()
+    })
+  }
   win.setAspectRatio(16 / 9)
   // Above full-screen apps too, and on every desktop / Space.
   win.setAlwaysOnTop(true, 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  const entry: Pip = { win, url, live, stashedFrom: null, dragFrom: null }
+  const entry: Pip = { win, contents, url, live, stashedFrom: null, dragFrom: null }
   current = entry
   win.on('closed', () => {
     if (current === entry) {
@@ -179,16 +208,16 @@ export async function openPip({
       broadcast(null)
     }
   })
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // Styled down to its video once that plays (before then the page's own play overlay may need a
   // click, below), and again if the page reloads.
   let started = false
-  const videoOnly = (): void => void win.webContents.insertCSS(VIDEO_ONLY_CSS).catch(() => {})
-  win.webContents.on('dom-ready', () => {
+  const videoOnly = (): void => void contents.insertCSS(VIDEO_ONLY_CSS).catch(() => {})
+  contents.on('dom-ready', () => {
     if (started) videoOnly()
   })
   if (hls && loadPipRenderer) await loadPipRenderer(win, { src: url }).catch(() => {})
-  else await win.loadURL(url).catch(() => {})
+  else await contents.loadURL(url).catch(() => {})
 
   // Players take a few seconds to buffer; keep asking until the video has frames. As a user gesture,
   // so it may start with sound. Some embeds (Rumble) only start from a click on their play overlay,
@@ -197,19 +226,19 @@ export async function openPip({
   let tries = 0
   let clicks = 0
   while (Date.now() < deadline && current === entry && !win.isDestroyed()) {
-    started = await win.webContents.executeJavaScript(startPlaying(Math.max(0, Math.floor(startAt))), true).catch(() => false)
+    started = await contents.executeJavaScript(startPlaying(Math.max(0, Math.floor(startAt))), true).catch(() => false)
     if (started) {
       videoOnly()
       win.showInactive()
       broadcast(url)
       return true
     }
-    if (++tries % 6 === 0 && clicks < 2 && !hls && !(await win.webContents.executeJavaScript(ANY_PLAYING).catch(() => true))) {
+    if (++tries % 6 === 0 && clicks < 2 && !hls && !(await contents.executeJavaScript(ANY_PLAYING).catch(() => true))) {
       clicks++
       const [width, height] = win.getContentSize()
       const at = { x: Math.round(width / 2), y: Math.round(height / 2) }
-      win.webContents.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 })
-      win.webContents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 })
+      contents.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 })
+      contents.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 })
     }
     await new Promise((r) => setTimeout(r, 500))
   }
@@ -220,7 +249,7 @@ export async function openPip({
 // ---------- The window's own controls (preload/pip.ts) ----------
 
 const fromPip = (e: IpcMainEvent | Electron.IpcMainInvokeEvent): Pip | null =>
-  current && !current.win.isDestroyed() && e.sender === current.win.webContents ? current : null
+  current && !current.win.isDestroyed() && e.sender === current.contents ? current : null
 
 /** Slides the window to the nearer side of its screen, leaving a tab to bring it back; or back out. */
 function toggleStash(pip: Pip): void {
@@ -229,14 +258,14 @@ function toggleStash(pip: Pip): void {
   if (pip.stashedFrom) {
     win.setPosition(pip.stashedFrom.x, pip.stashedFrom.y)
     pip.stashedFrom = null
-    win.webContents.send('pip-stashed', null)
+    pip.contents.send('pip-stashed', null)
     return
   }
   const area = screen.getDisplayMatching(b).workArea
   const right = b.x + b.width / 2 > area.x + area.width / 2
   pip.stashedFrom = { x: b.x, y: b.y }
   win.setPosition(right ? area.x + area.width - STASH_VISIBLE : area.x - b.width + STASH_VISIBLE, b.y)
-  win.webContents.send('pip-stashed', right ? 'right' : 'left')
+  pip.contents.send('pip-stashed', right ? 'right' : 'left')
 }
 
 export function registerPipControls(): void {
@@ -247,7 +276,7 @@ export function registerPipControls(): void {
   // Muting the window's audio, not the video: players (Twitch) reapply their own sound setting to
   // the video whenever their stream switches, which unmuted it again a few seconds later.
   ipcMain.on('pip-mute', (e, muted: unknown) => {
-    fromPip(e)?.win.webContents.setAudioMuted(muted === true)
+    fromPip(e)?.contents.setAudioMuted(muted === true)
   })
   ipcMain.on('pip-close', (e) => {
     if (fromPip(e)) void closePip()
@@ -273,7 +302,7 @@ export function registerPipControls(): void {
     // Dragging a stashed window brings it back out.
     if (pip.stashedFrom) {
       pip.stashedFrom = null
-      pip.win.webContents.send('pip-stashed', null)
+      pip.contents.send('pip-stashed', null)
     }
     pip.win.setPosition(Math.round(pip.dragFrom.x + dx), Math.round(pip.dragFrom.y + dy))
   })

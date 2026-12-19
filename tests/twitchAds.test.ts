@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { accessTokenBody, hasSegments, parseMaster, pickVariant, stitchPlaylist, stripTwitchAds } from '../src/main/twitchAds'
+import { asksAdDecline, declineClientAds } from '../src/shared/twitchAdFilter'
 import { partitionFor } from '../src/shared/urls'
 
 const live = (n: number): string => `#EXT-X-PROGRAM-DATE-TIME:2026-10-28T10:00:0${n}.000Z\n#EXTINF:2.000,live\nhttps://video-edge.example/live${n}.ts`
@@ -129,5 +130,26 @@ describe('stitchPlaylist', () => {
   it('returns null when a copy has nothing newer than what the player already has', () => {
     const a = stitchPlaylist(undefined, 'embed/web', pl(10, 'embed', [10, 12]))!
     expect(stitchPlaylist(a.state, 'twitch', pl(400, 'main', [8, 10, 12]))).toBeNull()
+  })
+})
+
+describe('declineClientAds', () => {
+  const answer = (shouldDecline: boolean, reason: string | null): string =>
+    JSON.stringify([{ data: { adContext: { id: 'x', radToken: 't', declineState: { reason, shouldDecline, __typename: 'AdContextDeclineState' } } }, extensions: { operationName: 'VideoAdRequestDecline' } }])
+
+  it('spots the ad-eligibility query', () => {
+    expect(asksAdDecline('[{"operationName":"VideoAdRequestDecline","variables":{}}]')).toBe(true)
+    expect(asksAdDecline('[{"operationName":"PlaybackAccessToken","variables":{}}]')).toBe(false)
+  })
+
+  it('turns "show the ad" into a decline with a reason the player accepts', () => {
+    const out = JSON.parse(declineClientAds(answer(false, null)) ?? 'null')
+    expect(out[0].data.adContext.declineState).toEqual({ reason: 'reason_vod_ads_disabled', shouldDecline: true, __typename: 'AdContextDeclineState' })
+    expect(out[0].data.adContext.radToken).toBe('t')
+  })
+
+  it('leaves other answers alone', () => {
+    expect(declineClientAds('[{"data":{"recordAdEvent":{"error":null}}}]')).toBeNull()
+    expect(declineClientAds('not json')).toBeNull()
   })
 })

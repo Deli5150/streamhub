@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.3-beta.4]
+
+### Fixed
+
+- **No more ads on Twitch past broadcasts with "Block Twitch ads" on.** Past broadcasts (VODs) get their ads differently from live streams, and the ad blocker only covered live streams; with it on, the Twitch player also isn't signed in, so Turbo or an ad-free sub didn't skip them either. Now these ads are skipped too.
+- **YouTube streams in picture-in-picture no longer pause after a few seconds.** YouTube stopped sending the video to the picture-in-picture window after about 30 seconds, so the stream froze and then went blank. It now keeps playing.
+
 ## [2.0.3-beta.3]
 
 ### New

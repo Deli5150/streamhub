@@ -1,6 +1,6 @@
 import { BrowserWindow, session } from 'electron'
 import { TWITCH_PLAYER_PARTITION } from '@shared/urls'
-import { createTwitchAdFilter, isGql, isMediaPlaylist, isUsher } from '@shared/twitchAdFilter'
+import { asksAdDecline, createTwitchAdFilter, declineClientAds, isGql, isMediaPlaylist, isUsher } from '@shared/twitchAdFilter'
 import { getSettings } from './settings'
 
 // With "Block Twitch ads" on, the Twitch video player runs in its own session whose HTTPS traffic
@@ -43,13 +43,23 @@ export function installTwitchAdFilter(userAgent: string): void {
   ses.protocol.handle('https', async (req) => {
     const blocking = getSettings().blockTwitchAds
     const url = req.url
+    let declining = false
     if (blocking && isGql(url) && req.method === 'POST') {
       const body = await req.clone().text()
       f.rememberTokenRequest((h) => req.headers.get(h), body)
+      declining = asksAdDecline(body)
     }
 
     const res = await ses.fetch(req, { bypassCustomProtocolHandlers: true })
     if (!blocking || !res.ok) return res
+
+    // Past broadcasts' ads (and other client-side ads): see declineClientAds.
+    if (declining) {
+      const text = await res.text()
+      const declined = declineClientAds(text)
+      if (declined) console.log('[twitch] declined a client-side ad (VOD pre-roll or mid-roll)')
+      return replaceBody(res, declined ?? text)
+    }
 
     if (isUsher(url)) {
       const text = await res.text()

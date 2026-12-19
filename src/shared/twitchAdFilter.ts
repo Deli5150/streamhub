@@ -60,6 +60,34 @@ export const isMediaPlaylist = (url: string): boolean => /^https:\/\/[^/]+\.ttvn
 export const isGql = (url: string): boolean => url.startsWith('https://gql.twitch.tv/gql')
 
 /**
+ * Ads that aren't in the stream: past broadcasts (VODs), and the odd client-side ad on a live
+ * stream. Before one, the player asks Twitch whether to skip it (the VideoAdRequestDecline query)
+ * and declines on any reason it's given, the way it does for Turbo or an ad-free sub. The player
+ * session isn't signed in, so those never apply there; with ad blocking on, every answer says the
+ * video's ads are off instead. (Blocking Amazon's ad servers outright would trip Twitch's ad-blocker
+ * check, which probes them.)
+ */
+export const asksAdDecline = (body: string): boolean => body.includes('"VideoAdRequestDecline"')
+
+/** The VideoAdRequestDecline answer with every ad declined, or null if there's nothing to change. */
+export function declineClientAds(response: string): string | null {
+  try {
+    const parsed = JSON.parse(response) as unknown
+    let changed = false
+    for (const item of (Array.isArray(parsed) ? parsed : [parsed]) as { data?: { adContext?: { declineState?: Record<string, unknown> } } }[]) {
+      const state = item?.data?.adContext?.declineState
+      if (!state) continue
+      state.shouldDecline = true
+      state.reason = 'reason_vod_ads_disabled'
+      changed = true
+    }
+    return changed ? JSON.stringify(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Removes stitched ad segments from a Twitch media playlist. Only touches playlists that announce an
  * ad break; real segments are titled "live", ads aren't. Returns how many segments were dropped.
  */
