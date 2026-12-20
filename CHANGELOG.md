@@ -2,6 +2,24 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.3]
+
+Everything from the 2.0.3 betas (2.0.3-beta.1 to 2.0.3-beta.4), for everyone.
+
+### New
+
+- **⌘R (Ctrl+R on Windows and Linux) reloads the stream you're watching**, the same as Reload stream in the stream's menu. It works even while you've clicked into the stream, and in Big Picture too. Away from a stream, it reloads the page as before.
+
+### Changed
+
+- **The colour app icons are now exact copies of the original icon, just in other colours.** Ember, Toxic, Amethyst, Gold, Sakura, Silver, Arctic and Daylight now have the original's exact shape, size, glow and margins, on desktop, iPhone and Android. In Settings → App Icon they also show at the same size as the original.
+
+### Fixed
+
+- **No more ads on Twitch past broadcasts with "Block Twitch ads" on.** Past broadcasts (VODs) get their ads differently from live streams, and the ad blocker only covered live streams. Now these ads are skipped too.
+- **YouTube streams in picture-in-picture no longer pause after a few seconds.** The stream used to freeze after about 30 seconds and then go blank. It now keeps playing.
+- **Big Picture on SteamOS: streams no longer go black after a minute.** In Steam's Game Mode, a stream could play for a minute or so and then turn into a black screen. Big Picture now rebuilds a stream's player by itself within a few seconds if no new frames reach the screen, and videos pick up where they were. The screen is also kept on while something plays.
+
 ## [2.0.3-beta.4]
 
 ### Fixed
