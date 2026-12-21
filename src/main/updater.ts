@@ -43,7 +43,7 @@ const inGameMode = (): boolean => process.env.SteamGamepadUI === '1' || process.
 
 /** Running from its Flatpak (every Flatpak sandbox has this file). */
 const inFlatpak = (): boolean => process.platform === 'linux' && fs.existsSync('/.flatpak-info')
-const FLATPAK_ID = process.env.FLATPAK_ID || 'app.streamhub'
+const FLATPAK_ID = process.env.FLATPAK_ID || 'app.streamhub.StreamHub'
 
 /** `--user` or `--system`: the Flatpak installation this copy runs from. */
 function flatpakScope(): string {
@@ -195,7 +195,7 @@ export async function installUpdate(): Promise<void> {
       // admin prompt) and --force-run opens StreamHub when it's done.
       spawn(downloaded, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
     } else if (kind === 'flatpak') {
-      // The download is in ~/.var/app/app.streamhub, which the host sees at the same path. Flatpak
+      // The download is in ~/.var/app/<id>, which the host sees at the same path. Flatpak
       // installs it while this copy runs (it keeps its own files until it quits); --reinstall since
       // `install` refuses an app that's already installed.
       await run('flatpak-spawn', ['--host', 'flatpak', 'install', flatpakScope(), '--noninteractive', '-y', '--reinstall', '--bundle', downloaded], {

@@ -7,7 +7,7 @@
 set -euo pipefail
 BUNDLE=$(realpath "$1")
 SHOTS=${2:-flatpak-smoke}
-ID=app.streamhub
+ID=app.streamhub.StreamHub
 mkdir -p "$SHOTS"
 step() { printf '\n== %s\n' "$*"; }
 running() { flatpak ps --columns=application | grep -qx "$ID"; }

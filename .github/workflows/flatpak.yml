@@ -46,7 +46,8 @@ jobs:
       - name: Build
         env:
           DEBUG: '@malept/flatpak-bundler'
-        run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never
+        # Flatpak IDs need three parts; the other builds keep app.streamhub.
+        run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never -c.linux.appId=app.streamhub.StreamHub
 
       - name: Smoke test
         run: |
