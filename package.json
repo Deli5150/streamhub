@@ -97,6 +97,28 @@
         }
       }
     },
+    "flatpak": {
+      "artifactName": "${productName}-${version}-x86_64.${ext}",
+      "runtimeVersion": "25.08",
+      "baseVersion": "25.08",
+      "finishArgs": [
+        "--socket=wayland",
+        "--socket=x11",
+        "--share=ipc",
+        "--share=network",
+        "--socket=pulseaudio",
+        "--device=all",
+        "--filesystem=home",
+        "--talk-name=org.freedesktop.Notifications",
+        "--talk-name=org.freedesktop.ScreenSaver",
+        "--talk-name=org.freedesktop.PowerManagement",
+        "--talk-name=org.freedesktop.secrets",
+        "--talk-name=org.kde.kwalletd5",
+        "--talk-name=org.kde.kwalletd6",
+        "--talk-name=org.kde.StatusNotifierWatcher",
+        "--talk-name=org.freedesktop.Flatpak"
+      ]
+    },
     "appImage": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },

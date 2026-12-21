@@ -1,0 +1,68 @@
+# The Linux download, StreamHub-<version>-x86_64.flatpak. A Flatpak can only be built on Linux, so
+# it's built here when a release is published (npm run release) and attached to it once the smoke
+# test passes. Run it by hand with a tag to (re)build that release's Flatpak, or with no tag to
+# build and test the branch without attaching anything.
+name: Flatpak
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to (empty = build and test only)
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder elfutils xvfb dbus-x11 imagemagick
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - run: npm ci
+
+      - name: Build
+        run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never
+
+      - name: Smoke test
+        run: |
+          BUNDLE=$(ls dist/StreamHub-*-x86_64.flatpak)
+          echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" scripts/flatpak/smoke-test.sh "$BUNDLE" flatpak-smoke
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flatpak-smoke
+          path: flatpak-smoke/
+
+      - uses: actions/upload-artifact@v4
+        if: success() && env.TAG == ''
+        with:
+          name: flatpak
+          path: dist/StreamHub-*-x86_64.flatpak
+
+      - name: Attach to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$BUNDLE" --clobber

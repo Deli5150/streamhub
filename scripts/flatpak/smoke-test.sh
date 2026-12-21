@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Installs the built .flatpak the way a user would and checks it on this machine (CI: Ubuntu, under
+# xvfb-run and dbus-run-session): StreamHub starts and stays up, and the in-app updater's two steps
+# work from inside the sandbox — Flatpak on the host reinstalling the bundle while StreamHub runs,
+# and a command on the host that waits for StreamHub to quit and then starts it again.
+#   scripts/flatpak/smoke-test.sh dist/StreamHub-x.y.z-x86_64.flatpak [screenshot-dir]
+set -euo pipefail
+BUNDLE=$(realpath "$1")
+SHOTS=${2:-flatpak-smoke}
+ID=app.streamhub
+mkdir -p "$SHOTS"
+step() { printf '\n== %s\n' "$*"; }
+running() { flatpak ps --columns=application | grep -qx "$ID"; }
+shot() { import -window root "$SHOTS/$1.png" || true; }
+
+step "install (the runtime comes from Flathub)"
+flatpak install --user -y --noninteractive --bundle "$BUNDLE"
+flatpak info --user "$ID"
+
+step "start"
+flatpak run "$ID" >"$SHOTS/run-1.log" 2>&1 &
+sleep 30
+running || { cat "$SHOTS/run-1.log"; echo "StreamHub isn't running"; exit 1; }
+shot started
+flatpak run --command=sh "$ID" -c 'cat /.flatpak-info; echo; echo FLATPAK_ID=$FLATPAK_ID' | tee "$SHOTS/sandbox.txt"
+
+step "update: Flatpak on the host reinstalls the bundle while StreamHub runs"
+# Where the updater downloads to (app.getPath('userData')/update), seen at the same path on the host.
+UPD="$HOME/.var/app/$ID/config/StreamHub/update"
+mkdir -p "$UPD"
+cp "$BUNDLE" "$UPD/update.flatpak"
+flatpak run --command=flatpak-spawn "$ID" --host flatpak install --user --noninteractive -y --reinstall --bundle "$UPD/update.flatpak"
+running || { echo "StreamHub stopped during the reinstall"; exit 1; }
+
+step "update: a host command started from the sandbox restarts StreamHub once it has quit"
+rm -f "$HOME/relaunched"
+flatpak run --command=sh "$ID" -c "flatpak-spawn --host sh -c 'sleep 1; while flatpak ps --columns=application | grep -qx $ID; do sleep 0.3; done; touch \$HOME/relaunched; exec flatpak run $ID >$PWD/$SHOTS/run-2.log 2>&1' & sleep 2" &
+sleep 5
+[ ! -e "$HOME/relaunched" ] || { echo "restarted before the old copy quit"; exit 1; }
+pkill -f "/app/lib/$ID/streamhub" || true
+for _ in $(seq 60); do [ -e "$HOME/relaunched" ] && break; sleep 1; done
+[ -e "$HOME/relaunched" ] || { echo "not restarted after quitting"; exit 1; }
+sleep 30
+running || { cat "$SHOTS/run-2.log"; echo "the restarted StreamHub isn't running"; exit 1; }
+shot restarted
+pkill -f "/app/lib/$ID/streamhub" || true
+echo; echo "smoke test passed"

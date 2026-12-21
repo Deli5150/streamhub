@@ -16,7 +16,10 @@ import { getSettings } from './settings'
 // Electron updaters refuse, so StreamHub installs its own way on each platform:
 //   macOS     the release's -mac.zip, unpacked, swapped in for the running .app, then reopened
 //   Windows   the release's Setup .exe, run silently into the same folder; it reopens StreamHub
-//   AppImage  the new AppImage swapped in for the running file, then started
+//   Flatpak   the release's .flatpak installed by Flatpak on the host (the sandbox can't change its
+//             own install), then started again once this copy has quit
+//   AppImage  the new AppImage swapped in for the running file, then started (the Linux download
+//             before the Flatpak; still published for copies installed that way)
 //   Steam     (scripts/steam/install.sh's ~/.local/share/StreamHub/app) the AppImage unpacked
 //             and swapped in for app/, then started again through the launcher
 // The running copy's files are moved aside rather than overwritten (allowed while they run), and
@@ -38,6 +41,20 @@ export const isSteamCopy = (): boolean => process.platform === 'linux' && proces
 /** Under Steam's Game Mode a restarted app wouldn't be Steam's game anymore, so it just closes. */
 const inGameMode = (): boolean => process.env.SteamGamepadUI === '1' || process.env.XDG_CURRENT_DESKTOP === 'gamescope'
 
+/** Running from its Flatpak (every Flatpak sandbox has this file). */
+const inFlatpak = (): boolean => process.platform === 'linux' && fs.existsSync('/.flatpak-info')
+const FLATPAK_ID = process.env.FLATPAK_ID || 'app.streamhub'
+
+/** `--user` or `--system`: the Flatpak installation this copy runs from. */
+function flatpakScope(): string {
+  try {
+    const appPath = /^app-path=(.*)$/m.exec(fs.readFileSync('/.flatpak-info', 'utf8'))?.[1] ?? ''
+    return appPath.startsWith(path.join(os.homedir(), '.local/share/flatpak/')) ? '--user' : '--system'
+  } catch {
+    return '--user'
+  }
+}
+
 /** The running app's .app bundle (macOS). */
 const macBundle = (): string => path.resolve(process.execPath, '../../..')
 
@@ -46,6 +63,7 @@ function installKind(): InstallKind {
   if (process.platform === 'darwin') return macBundle().endsWith('.app') ? 'mac-app' : 'none'
   if (process.platform === 'win32') return 'win-nsis'
   if (process.platform === 'linux') {
+    if (inFlatpak()) return 'flatpak'
     if (process.env.APPIMAGE) return 'appimage'
     if (isSteamCopy()) return 'steam'
   }
@@ -82,7 +100,7 @@ export async function checkForUpdates(quiet = false): Promise<void> {
       page: release.page,
       prerelease: release.prerelease,
       inApp: Boolean(release.asset),
-      closesToInstall: kind === 'steam' && inGameMode(),
+      closesToInstall: (kind === 'steam' || kind === 'flatpak') && inGameMode(),
       lastCheck: Date.now()
     })
   } catch (e) {
@@ -176,6 +194,22 @@ export async function installUpdate(): Promise<void> {
       // electron-builder's installer: /S installs silently into the same folder (for this user, so no
       // admin prompt) and --force-run opens StreamHub when it's done.
       spawn(downloaded, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
+    } else if (kind === 'flatpak') {
+      // The download is in ~/.var/app/app.streamhub, which the host sees at the same path. Flatpak
+      // installs it while this copy runs (it keeps its own files until it quits); --reinstall since
+      // `install` refuses an app that's already installed.
+      await run('flatpak-spawn', ['--host', 'flatpak', 'install', flatpakScope(), '--noninteractive', '-y', '--reinstall', '--bundle', downloaded], {
+        maxBuffer: 16 * 1024 * 1024
+      })
+      // Started on the host, so it outlives this sandbox, and once this copy is gone (a second copy
+      // would just hand over to the first and close).
+      if (!inGameMode()) {
+        const id = quote(FLATPAK_ID)
+        spawn('flatpak-spawn', ['--host', 'sh', '-c', `sleep 1; while flatpak ps --columns=application | grep -qx ${id}; do sleep 0.3; done; exec flatpak run ${id} >/dev/null 2>&1`], {
+          detached: true,
+          stdio: 'ignore'
+        }).unref()
+      }
     } else if (kind === 'appimage') {
       const target = process.env.APPIMAGE!
       const next = `${target}.new`
