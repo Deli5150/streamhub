@@ -46,11 +46,18 @@ jobs:
       - name: Build
         env:
           DEBUG: '@malept/flatpak-bundler'
+          # What .env holds for local builds (YouTube sign-in), from the repo's Actions secrets.
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
+          MAIN_VITE_GOOGLE_TV_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_TV_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_TV_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_TV_CLIENT_SECRET }}
         # Flatpak IDs need three parts; the other builds keep app.streamhub.
         run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never -c.linux.appId=app.streamhub.StreamHub
 
       - name: Smoke test
         run: |
+          # YouTube sign-in needs the Google client built in (see Build).
+          grep -q "apps.googleusercontent.com" dist/linux-unpacked/resources/app.asar || { echo "built without the Google sign-in client"; exit 1; }
           BUNDLE=$(ls dist/StreamHub-*-x86_64.flatpak)
           echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
           # The display first, then the session bus, as on a desktop: what the bus starts (Flatpak's host
