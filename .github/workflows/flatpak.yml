@@ -53,7 +53,9 @@ jobs:
         run: |
           BUNDLE=$(ls dist/StreamHub-*-x86_64.flatpak)
           echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x900x24" scripts/flatpak/smoke-test.sh "$BUNDLE" flatpak-smoke
+          # The display first, then the session bus, as on a desktop: what the bus starts (Flatpak's host
+          # commands, so StreamHub restarted after an update) gets $DISPLAY.
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- scripts/flatpak/smoke-test.sh "$BUNDLE" flatpak-smoke
 
       - uses: actions/upload-artifact@v4
         if: always()
