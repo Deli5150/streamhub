@@ -37,10 +37,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder elfutils xvfb dbus-x11 imagemagick
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          # The versions in package.json's build.flatpak.
+          V=$(node -p "require('./package.json').build.flatpak.runtimeVersion")
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//$V org.freedesktop.Sdk//$V org.electronjs.Electron2.BaseApp//$V
 
       - run: npm ci
 
       - name: Build
+        env:
+          DEBUG: '@malept/flatpak-bundler'
         run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never
 
       - name: Smoke test
