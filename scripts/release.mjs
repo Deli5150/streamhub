@@ -26,6 +26,8 @@ const files = [
   `StreamHub-${version}-Steam-Installer.sh`,
   `StreamHub-${version}.apk`
 ]
+// The Linux .flatpak isn't here: .github/workflows/flatpak.yml builds it on Linux when this release is
+// published and attaches it. The AppImage stays for AppImage and Steam installer copies' updates.
 // No iPhone .ipa: the iPhone app is no longer made (from 1.0.20).
 const find = (name) => {
   const places = from

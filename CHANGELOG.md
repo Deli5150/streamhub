@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.4]
+
+### Changed
+
+- **StreamHub for Linux is now a Flatpak** (`StreamHub-2.0.4-x86_64.flatpak`) instead of an AppImage. Double-click it to install it with your software center (Discover on a Steam Deck, or GNOME Software), or run `flatpak install --user StreamHub-2.0.4-x86_64.flatpak`. It shows up in your app menu and updates itself from inside the app, like on the other platforms. The Flatpak is added to this release a few minutes after the other downloads.
+- If you already use the AppImage, it keeps updating as before, so there's no need to switch. If you do switch, you'll need to sign in again. The Steam Deck installer hasn't changed.
+
 ## [2.0.3]
 
 Everything from the 2.0.3 betas (2.0.3-beta.1 to 2.0.3-beta.4), for everyone.
