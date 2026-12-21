@@ -39,11 +39,14 @@ rm -f "$HOME/relaunched"
 flatpak run --command=sh "$ID" -c "flatpak-spawn --host sh -c 'sleep 1; while flatpak ps --columns=application | grep -qx $ID; do sleep 0.3; done; touch \$HOME/relaunched; exec flatpak run $ID >$PWD/$SHOTS/run-2.log 2>&1' & sleep 2" &
 sleep 5
 [ ! -e "$HOME/relaunched" ] || { echo "restarted before the old copy quit"; exit 1; }
-pkill -f "/app/lib/$ID/streamhub" || true
+flatpak ps
+ps -eo pid,args | grep -i streamhub | grep -v grep | cut -c1-160 || true
+# Quits StreamHub (every sandbox of it), as quitting after an update does.
+flatpak kill "$ID" || true
 for _ in $(seq 60); do [ -e "$HOME/relaunched" ] && break; sleep 1; done
-[ -e "$HOME/relaunched" ] || { echo "not restarted after quitting"; exit 1; }
+[ -e "$HOME/relaunched" ] || { flatpak ps; echo "not restarted after quitting"; exit 1; }
 sleep 30
 running || { cat "$SHOTS/run-2.log"; echo "the restarted StreamHub isn't running"; exit 1; }
 shot restarted
-pkill -f "/app/lib/$ID/streamhub" || true
+flatpak kill "$ID" || true
 echo; echo "smoke test passed"
