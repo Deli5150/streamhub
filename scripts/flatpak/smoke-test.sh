@@ -29,8 +29,8 @@ step "update: Flatpak on the host swaps in the bundle while StreamHub runs (as s
 UPD="$HOME/.var/app/$ID/config/StreamHub/update"
 mkdir -p "$UPD"
 cp "$BUNDLE" "$UPD/update.flatpak"
-flatpak run --command=flatpak-spawn "$ID" --host flatpak uninstall --user --noninteractive -y "$ID"
-flatpak run --command=flatpak-spawn "$ID" --host flatpak install --user --noninteractive -y --bundle "$UPD/update.flatpak"
+# Both from one sandbox that's already running, as the app does (once uninstalled, no new one starts).
+flatpak run --command=sh "$ID" -c 'flatpak-spawn --host flatpak uninstall --user --noninteractive -y "$1" && flatpak-spawn --host flatpak install --user --noninteractive -y --bundle "$2"' sh "$ID" "$UPD/update.flatpak"
 flatpak info --user "$ID" >/dev/null
 running || { echo "StreamHub stopped during the update"; exit 1; }
 
