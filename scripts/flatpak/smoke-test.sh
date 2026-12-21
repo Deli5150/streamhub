@@ -24,13 +24,15 @@ running || { cat "$SHOTS/run-1.log"; echo "StreamHub isn't running"; exit 1; }
 shot started
 flatpak run --command=sh "$ID" -c 'cat /.flatpak-info; echo; echo FLATPAK_ID=$FLATPAK_ID' | tee "$SHOTS/sandbox.txt"
 
-step "update: Flatpak on the host reinstalls the bundle while StreamHub runs"
+step "update: Flatpak on the host swaps in the bundle while StreamHub runs (as src/main/updater.ts does)"
 # Where the updater downloads to (app.getPath('userData')/update), seen at the same path on the host.
 UPD="$HOME/.var/app/$ID/config/StreamHub/update"
 mkdir -p "$UPD"
 cp "$BUNDLE" "$UPD/update.flatpak"
-flatpak run --command=flatpak-spawn "$ID" --host flatpak install --user --noninteractive -y --reinstall --bundle "$UPD/update.flatpak"
-running || { echo "StreamHub stopped during the reinstall"; exit 1; }
+flatpak run --command=flatpak-spawn "$ID" --host flatpak uninstall --user --noninteractive -y "$ID"
+flatpak run --command=flatpak-spawn "$ID" --host flatpak install --user --noninteractive -y --bundle "$UPD/update.flatpak"
+flatpak info --user "$ID" >/dev/null
+running || { echo "StreamHub stopped during the update"; exit 1; }
 
 step "update: a host command started from the sandbox restarts StreamHub once it has quit"
 rm -f "$HOME/relaunched"

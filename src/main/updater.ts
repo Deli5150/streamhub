@@ -195,12 +195,14 @@ export async function installUpdate(): Promise<void> {
       // admin prompt) and --force-run opens StreamHub when it's done.
       spawn(downloaded, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
     } else if (kind === 'flatpak') {
-      // The download is in ~/.var/app/<id>, which the host sees at the same path. Flatpak
-      // installs it while this copy runs (it keeps its own files until it quits); --reinstall since
-      // `install` refuses an app that's already installed.
-      await run('flatpak-spawn', ['--host', 'flatpak', 'install', flatpakScope(), '--noninteractive', '-y', '--reinstall', '--bundle', downloaded], {
-        maxBuffer: 16 * 1024 * 1024
-      })
+      // The download is in ~/.var/app/<id>, which the host sees at the same path. Flatpak won't
+      // install a bundle over an installed app (not even with --reinstall), so it removes this one
+      // first: the running copy keeps its files until it quits, and settings and sign-ins
+      // (~/.var/app/<id>) stay.
+      const scope = flatpakScope()
+      const host = (...args: string[]): Promise<unknown> => run('flatpak-spawn', ['--host', 'flatpak', ...args], { maxBuffer: 16 * 1024 * 1024 })
+      await host('uninstall', scope, '--noninteractive', '-y', FLATPAK_ID)
+      await host('install', scope, '--noninteractive', '-y', '--bundle', downloaded)
       // Started on the host, so it outlives this sandbox, and once this copy is gone (a second copy
       // would just hand over to the first and close).
       if (!inGameMode()) {
