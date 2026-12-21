@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5-beta.1]
+
+### Fixed
+
+- **YouTube sign-in works in the Linux Flatpak.** In the 2.0.4 Flatpak, signing in to YouTube said it "isn't set up in this copy of StreamHub". Twitch, Kick and Rumble sign-in were not affected.
+- **StreamHub's icon shows in the Linux app launcher.** The Flatpak's launcher entry had no icon; only the running window did.
+
 ## [2.0.4]
 
 ### Changed

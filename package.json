@@ -1,6 +1,6 @@
 {
   "name": "streamhub",
-  "version": "2.0.4",
+  "version": "2.0.5-beta.1",
   "description": "All-in-one desktop viewer for Twitch, YouTube, Kick and Rumble",
   "main": "./out/main/index.js",
   "private": true,
@@ -86,7 +86,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "AudioVideo",
       "synopsis": "Your Twitch, YouTube, Kick and Rumble follows in one app",
       "description": "Watch the channels you follow on Twitch, YouTube, Kick and Rumble in one place, with chat, multi-view, picture in picture and a controller-friendly Big Picture mode.",

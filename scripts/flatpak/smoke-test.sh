@@ -16,6 +16,9 @@ shot() { import -window root "$SHOTS/$1.png" || true; }
 step "install (the runtime comes from Flathub)"
 flatpak install --user -y --noninteractive --bundle "$BUNDLE"
 flatpak info --user "$ID"
+# The launcher icon: Flatpak exports only icons up to 512 px (build/icons has the sizes).
+ls "$HOME"/.local/share/flatpak/exports/share/icons/hicolor/*/apps/"$ID".png
+grep -x "Icon=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
 
 step "start"
 flatpak run "$ID" >"$SHOTS/run-1.log" 2>&1 &
