@@ -10,13 +10,22 @@ const DIR = path.join(__dirname, '../../resources/app-icons')
 const DEFAULT = path.join(__dirname, '../../resources/icon.png')
 let shown = ''
 
+/**
+ * The default icon for a window (Windows, Linux). Linux: at most 256 px, since on X11 the window
+ * carries its icon itself and the full 1024 px one doesn't fit, which left it with no icon at all.
+ */
+const defaultWindowIcon = (): Electron.NativeImage => {
+  const icon = nativeImage.createFromPath(DEFAULT)
+  return process.platform === 'linux' ? icon.resize({ width: 256, height: 256, quality: 'best' }) : icon
+}
+
 function apply(getWindow: () => BrowserWindow | null): void {
   const id = appIconFor(getSettings())
   if (id === shown) return
   shown = id
   const isDefault = id === 'default'
   if (process.platform === 'darwin') app.dock?.setIcon(nativeImage.createFromPath(isDefault ? DEFAULT : path.join(DIR, 'mac', `${id}.png`)))
-  else getWindow()?.setIcon(nativeImage.createFromPath(isDefault ? DEFAULT : path.join(DIR, 'win', `${id}.png`)))
+  else getWindow()?.setIcon(isDefault ? defaultWindowIcon() : nativeImage.createFromPath(path.join(DIR, 'win', `${id}.png`)))
 }
 
 export function startAppIcon(getWindow: () => BrowserWindow | null): void {
