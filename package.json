@@ -86,7 +86,7 @@
           ]
         }
       ],
-      "icon": "build/icons",
+      "icon": "build/icon.png",
       "category": "AudioVideo",
       "synopsis": "Your Twitch, YouTube, Kick and Rumble follows in one app",
       "description": "Watch the channels you follow on Twitch, YouTube, Kick and Rumble in one place, with chat, multi-view, picture in picture and a controller-friendly Big Picture mode.",
@@ -96,31 +96,6 @@
           "Keywords": "twitch;youtube;kick;rumble;stream;live;"
         }
       }
-    },
-    "flatpak": {
-      "artifactName": "${productName}-${version}-x86_64.${ext}",
-      "executableArgs": [
-        "--ozone-platform=x11"
-      ],
-      "runtimeVersion": "25.08",
-      "baseVersion": "25.08",
-      "finishArgs": [
-        "--socket=wayland",
-        "--socket=x11",
-        "--share=ipc",
-        "--share=network",
-        "--socket=pulseaudio",
-        "--device=all",
-        "--filesystem=home",
-        "--talk-name=org.freedesktop.Notifications",
-        "--talk-name=org.freedesktop.ScreenSaver",
-        "--talk-name=org.freedesktop.PowerManagement",
-        "--talk-name=org.freedesktop.secrets",
-        "--talk-name=org.kde.kwalletd5",
-        "--talk-name=org.kde.kwalletd6",
-        "--talk-name=org.kde.StatusNotifierWatcher",
-        "--talk-name=org.freedesktop.Flatpak"
-      ]
     },
     "appImage": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"

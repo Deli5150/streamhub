@@ -30,13 +30,12 @@ export interface ReleaseInfo {
 }
 
 /** Which file each kind of install updates from. */
-export type InstallKind = 'mac-app' | 'win-nsis' | 'flatpak' | 'appimage' | 'steam' | 'android' | 'ios' | 'none'
+export type InstallKind = 'mac-app' | 'win-nsis' | 'appimage' | 'steam' | 'android' | 'ios' | 'none'
 
 const ASSET_PATTERNS: Record<InstallKind, RegExp | null> = {
   // Versions are 2.0.0 or, for betas, 2.0.1-beta.1.
   'mac-app': /^StreamHub-\d[\w.-]*-mac\.zip$/,
   'win-nsis': /^StreamHub-Setup-\d[\w.-]*\.exe$/,
-  flatpak: /^StreamHub-\d[\w.-]*-x86_64\.flatpak$/,
   appimage: /^StreamHub-\d[\w.-]*-x86_64\.AppImage$/,
   steam: /^StreamHub-\d[\w.-]*-x86_64\.AppImage$/,
   android: /^StreamHub-\d[\w.-]*\.apk$/,
