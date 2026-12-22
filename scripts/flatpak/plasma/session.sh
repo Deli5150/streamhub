@@ -7,7 +7,7 @@ exec >"$OUT/session.log" 2>&1
 set -x
 # KWin's XWayland display and its Xauthority file (as a Plasma session exports them).
 if [ -z "${DISPLAY:-}" ]; then
-  for i in $(seq 30); do # (XWayland starts when the first X11 app connects; the socket is there before) S=$(ls /tmp/.X11-unix/ 2>/dev/null | sort | tail -1); [ -n "$S" ] && break; sleep 1; done
+  for i in $(seq 30); do S=$(ls /tmp/.X11-unix/ 2>/dev/null | sort | tail -1); [ -n "$S" ] && break; sleep 1; done
   export DISPLAY=":${S#X}"
 fi
 [ -z "${XAUTHORITY:-}" ] && XA=$(ls -t "$XDG_RUNTIME_DIR"/xauth_* 2>/dev/null | head -1) && [ -n "$XA" ] && export XAUTHORITY="$XA"
