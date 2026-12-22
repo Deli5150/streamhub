@@ -2,6 +2,16 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5-beta.4]
+
+### New
+
+- **Your home screen wallpapers sync with Google.** Wallpapers you've added, and how they're shown (fit, zoom, rotation, several wallpapers at once), now follow you to your other computers with Sync with Google. The images are kept in StreamHub's private folder in your Google Drive, next to the sync file. Wallpapers you already had come along the first time you sync with this version. On a computer that already syncs, another computer's wallpapers take the place of its own. Phones keep their own wallpapers.
+
+### Fixed
+
+- **Linux: StreamHub's icon shows in the dock** while it's open. Since 2.0.5-beta.3, the dock showed StreamHub's window without its icon.
+
 ## [2.0.5-beta.3]
 
 ### Fixed
