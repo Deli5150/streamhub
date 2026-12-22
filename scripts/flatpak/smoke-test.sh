@@ -32,8 +32,8 @@ WIN=$(xwininfo -root -tree | grep '"StreamHub"' | awk '{split($0,a,/ [0-9]+x[0-9
 echo "main window: $WIN"
 xprop -id "$WIN" WM_CLASS
 xprop -id "$WIN" WM_CLASS | grep -q "\"$ID\"" || { echo "the window's class isn't $ID"; exit 1; }
-# Its icon, as width, height (the first icon in the property).
-xprop -id "$WIN" -len 8 _NET_WM_ICON | tee /dev/stderr | grep -qE '= [0-9]+, [0-9]+' || { echo "the window has no icon"; exit 1; }
+# Its own icon (the dock's fallback): "Icon (256 x 256)".
+xprop -id "$WIN" _NET_WM_ICON | head -1 | tee /dev/stderr | grep -qE 'Icon \([0-9]+ x [0-9]+\)' || { echo "the window has no icon"; exit 1; }
 grep -x "StartupWMClass=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
 
 step "menu-bar popup: the shortcut opens it in the bottom right corner (1440x900 screen)"
