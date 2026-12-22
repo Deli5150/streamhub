@@ -9,7 +9,7 @@ flatpak list --app --columns=installation,application,version 2>/dev/null | grep
 ls -d ~/.local/share/StreamHub ~/Applications/*treamHub* ~/*treamHub*.AppImage 2>/dev/null
 echo "== launcher entries"
 for d in ~/.local/share/applications ~/.local/share/flatpak/exports/share/applications /var/lib/flatpak/exports/share/applications /usr/share/applications /usr/local/share/applications; do
-  grep -ril streamhub "$d" 2>/dev/null | while read -r f; do
+  grep -Ril streamhub "$d" 2>/dev/null | while read -r f; do
     echo "-- $f"
     grep -E '^(Name|Exec|Icon|StartupWMClass|NoDisplay|Hidden)=' "$f" | head -8
     i=$(grep -m1 '^Icon=' "$f" | cut -d= -f2-); case "$i" in /*) [ -e "$i" ] || echo "   (icon file missing: $i)";; esac

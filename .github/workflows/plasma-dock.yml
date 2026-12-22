@@ -1,5 +1,5 @@
 # What KDE Plasma's dock shows for StreamHub's window, on the desktop Bazzite and Fedora KDE have:
-# Plasma 6, KWin on Wayland, StreamHub through XWayland. Runs a release's Flatpak (tag) or a
+# Plasma 6.8, KWin on Wayland, StreamHub through XWayland. Runs a release's Flatpak (tag) or a
 # Flatpak workflow run's bundle (run), and keeps the task list, each task's icon and a screenshot.
 name: Plasma dock
 
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container:
-      image: fedora:43
+      image: fedora:44
       options: --privileged
     steps:
       - uses: actions/checkout@v4
