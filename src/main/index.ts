@@ -32,6 +32,11 @@ import { applyNativeTheme, getSettings, onSettingsChange, updateSettings, valida
 // Embedded players (notably Rumble's) otherwise wait for a click inside the webview before playing.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
+// Global shortcuts (the menu-bar popup's) in a Wayland session: there an app can't watch the keyboard
+// itself, so Chromium asks the desktop through its GlobalShortcuts portal (KDE asks once to confirm
+// them, and lists them in System Settings → Shortcuts). On X11 the old way still works.
+if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
+
 // Kept from the start, for bug reports (see log.ts).
 captureLog()
 

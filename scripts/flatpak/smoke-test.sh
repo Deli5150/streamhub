@@ -25,6 +25,15 @@ flatpak run "$ID" >"$SHOTS/run-1.log" 2>&1 &
 sleep 30
 running || { cat "$SHOTS/run-1.log"; echo "StreamHub isn't running"; exit 1; }
 shot started
+
+step "menu-bar popup: the shortcut opens it in the bottom right corner (1440x900 screen)"
+popup() { xwininfo -root -tree | grep -E '"StreamHub".* 360x520\+' | grep -v ' 1x1' | head -1; }
+xdotool key ctrl+alt+b; sleep 3
+P=$(popup); echo "$P"
+shot popup
+echo "$P" | grep -q '360x520+1074+374' || { echo "the popup isn't open in the bottom right"; exit 1; }
+xdotool key ctrl+alt+b; sleep 2
+xwininfo -id "$(echo "$P" | awk '{print $1}')" | grep -q 'IsUnMapped' || { echo "the shortcut didn't close the popup"; exit 1; }
 flatpak run --command=sh "$ID" -c 'cat /.flatpak-info; echo; echo FLATPAK_ID=$FLATPAK_ID' | tee "$SHOTS/sandbox.txt"
 
 step "update: Flatpak on the host swaps in the bundle while StreamHub runs (as src/main/updater.ts does)"

@@ -131,13 +131,18 @@ function togglePopup(): void {
   // hides it), then delivers the click; that click is meant to close it, not reopen it.
   if (Date.now() - blurHiddenAt < 300) return
   const size = POPUP_SIZES[getSettings().menubar.theme]
-  // Linux trays don't say where their icon is; the pointer is next to it (the tray's menu was just
-  // used), so the popup opens there.
-  const pointer = screen.getCursorScreenPoint()
-  const icon = process.platform === 'linux' ? { x: pointer.x - 1, y: pointer.y - 1, width: 2, height: 2 } : tray?.getBounds()
-  const display = icon && icon.width > 0 ? screen.getDisplayNearestPoint({ x: icon.x, y: icon.y }) : screen.getPrimaryDisplay()
-  win.setBounds({ ...popupPosition(size, icon, display, process.platform), ...size })
+  // Linux trays don't say where their icon is (and a shortcut has no icon): the popup opens in the
+  // bottom right corner of the screen the pointer is on, where the tray usually is.
+  const icon = process.platform === 'linux' ? undefined : tray?.getBounds()
+  const display =
+    icon && icon.width > 0 ? screen.getDisplayNearestPoint({ x: icon.x, y: icon.y })
+    : process.platform === 'linux' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    : screen.getPrimaryDisplay()
+  const bounds = { ...popupPosition(size, icon, display, process.platform), ...size }
+  win.setBounds(bounds)
   win.show()
+  // KDE's window placement can move a window as it first appears (centering it): put it back.
+  if (process.platform === 'linux') win.setBounds(bounds)
   win.focus()
 }
 

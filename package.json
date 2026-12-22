@@ -99,6 +99,9 @@
     },
     "flatpak": {
       "artifactName": "${productName}-${version}-x86_64.${ext}",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
       "runtimeVersion": "25.08",
       "baseVersion": "25.08",
       "finishArgs": [
