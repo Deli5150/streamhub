@@ -2,6 +2,23 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5]
+
+Everything from the 2.0.5 betas, for everyone.
+
+### Changed
+
+- **The Linux download is the AppImage again** (`StreamHub-2.0.5-x86_64.AppImage`). The Flatpak from 2.0.4 is gone. If you installed the Flatpak, it won't update anymore: download the AppImage from this release, then remove the Flatpak (`flatpak uninstall app.streamhub.StreamHub`). You'll need to sign in again in the AppImage. AppImage copies and the Steam Deck installer's copies update as before.
+
+### New
+
+- **Your home screen wallpapers sync with Google.** Wallpapers you've added, and how they're shown (fit, zoom, rotation, several wallpapers at once), now follow you to your other computers with Sync with Google. The images are kept in StreamHub's private folder in your Google Drive, next to the sync file. Wallpapers you already had come along the first time you sync with this version. On a computer that already syncs, another computer's wallpapers take the place of its own. Phones keep their own wallpapers.
+
+### Fixed
+
+- **Sync with Google no longer erases your combined channels and settings.** When you turned on Sync on a new device (or one where you'd never changed a setting), the first setting you changed there sent all of that device's default settings to your other devices: no combined channels, the default theme, shortcuts and menu bar settings. Now only what you actually change is synced.
+- **Linux: the live channels popup opens in the bottom right corner** of the screen, whether you open it from the tray icon or with its keyboard shortcut, on desktops that let apps place their windows.
+
 ## [2.0.5-beta.5]
 
 ### Fixed
