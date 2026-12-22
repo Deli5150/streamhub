@@ -11,7 +11,7 @@ if [ -z "${DISPLAY:-}" ]; then
   export DISPLAY=":${S#X}"
 fi
 [ -z "${XAUTHORITY:-}" ] && XA=$(ls -t "$XDG_RUNTIME_DIR"/xauth_* 2>/dev/null | head -1) && [ -n "$XA" ] && export XAUTHORITY="$XA"
-ls -la /tmp/.X11-unix "$XDG_RUNTIME_DIR"
+ls -la /tmp/.X11-unix "$XDG_RUNTIME_DIR"; flatpak run --command=sh app.streamhub.StreamHub -c 'echo "sandbox: DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY"; ls -la /tmp/.X11-unix; od -c "$XAUTHORITY" | head -8'
 echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY XAUTHORITY=${XAUTHORITY:-}"
 flatpak run "$ID" >"$OUT/streamhub.log" 2>&1 &
 sleep 45

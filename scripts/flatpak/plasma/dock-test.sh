@@ -12,7 +12,7 @@ export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
 export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_COMPOSE=Q QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1 LIBGL_ALWAYS_SOFTWARE=1 QT_QUICK_BACKEND=software
 kbuildsycoca6 >/dev/null 2>&1
-timeout 600 kwin_wayland --virtual --xwayland --width 1440 --height 900 --socket wayland-test \
+timeout 600 kwin_wayland_wrapper --virtual --xwayland --width 1440 --height 900 --socket wayland-test \
   --exit-with-session "$HERE/session.sh $OUT" >"$OUT/kwin.log" 2>&1
 echo "kwin exited $?"
 cat "$OUT/session.log"
