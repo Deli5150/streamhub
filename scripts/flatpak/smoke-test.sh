@@ -33,7 +33,8 @@ echo "main window: $WIN"
 xprop -id "$WIN" WM_CLASS
 xprop -id "$WIN" WM_CLASS | grep -q "\"$ID\"" || { echo "the window's class isn't $ID"; exit 1; }
 # Its own icon (the dock's fallback): "Icon (256 x 256)".
-xprop -id "$WIN" _NET_WM_ICON | head -3 | tee /dev/stderr | grep -qE 'Icon \([0-9]+ x [0-9]+\)' || { echo "the window has no icon"; exit 1; }
+# (Only its first two numbers, the icon's width and height: the whole icon is too much for xprop.)
+xprop -notype -len 8 -id "$WIN" _NET_WM_ICON | tee /dev/stderr | grep -qE '= [1-9][0-9]*, [1-9][0-9]*' || { echo "the window has no icon"; exit 1; }
 grep -x "StartupWMClass=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
 
 step "menu-bar popup: the shortcut opens it in the bottom right corner (1440x900 screen)"
