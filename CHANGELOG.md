@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5-beta.3]
+
+### Fixed
+
+- **Linux: the live channels popup opens in the bottom right corner** instead of the middle of the screen, whether you open it from the tray icon or with its keyboard shortcut.
+- **Linux: the keyboard shortcut for the live channels popup works** (Ctrl+Alt+B unless you changed it). On KDE Plasma and other Wayland desktops, the desktop asks you once to allow StreamHub's shortcut; it's then listed under System Settings → Shortcuts.
+
 ## [2.0.5-beta.2]
 
 ### Fixed
