@@ -31,7 +31,7 @@ step "dock: the window's class and icon match the launcher entry"
 WIN=$(xwininfo -root -tree | grep '"StreamHub"' | awk '{split($0,a,/ [0-9]+x[0-9]+\+/); print}' | sed -E 's/^ *(0x[0-9a-f]+) .* ([0-9]+)x([0-9]+)\+.*/\2 \3 \1/' | sort -n -k1 | tail -1 | awk '{print $3}')
 echo "main window: $WIN"
 xprop -id "$WIN" WM_CLASS
-xprop -id "$WIN" _NET_WM_ICON | grep "Icon (" | head -3
+for w in $(xwininfo -root -tree | grep -i 'streamhub' | awk '{print $1}'); do echo "-- $w"; xwininfo -id "$w" | grep -E 'Width|Height|Map State'; xprop -id "$w" | grep -E '^[A-Z_]+' -o | sort -u | tr '\n' ' '; echo; done
 xprop -id "$WIN" WM_CLASS | grep -q "\"$ID\"" || { echo "the window's class isn't $ID"; exit 1; }
 xprop -id "$WIN" _NET_WM_ICON | grep -q "Icon (" || { echo "the window has no icon"; exit 1; }
 grep -x "StartupWMClass=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
