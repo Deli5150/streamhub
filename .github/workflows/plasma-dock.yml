@@ -55,6 +55,9 @@ jobs:
         run: |
           mkdir -p out && chown -R tester out bundle
           chmod -R a+rX scripts
+          # What a desktop has running: the system bus (Flatpak asks it), and the X11 socket folder.
+          mkdir -p /run/dbus && dbus-daemon --system --fork
+          mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
           mkdir -p /run/user/1000 && chown tester /run/user/1000 && chmod 700 /run/user/1000
           sudo -u tester env HOME=/home/tester XDG_RUNTIME_DIR=/run/user/1000 \
             dbus-run-session -- scripts/flatpak/plasma/dock-test.sh "$(ls bundle/*.flatpak)" "$PWD/out"
