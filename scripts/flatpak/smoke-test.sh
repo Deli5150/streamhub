@@ -26,6 +26,12 @@ sleep 30
 running || { cat "$SHOTS/run-1.log"; echo "StreamHub isn't running"; exit 1; }
 shot started
 
+step "dock: the window's class and icon match the launcher entry"
+xprop -name StreamHub WM_CLASS _NET_WM_ICON | cut -c1-120 | head -3
+xprop -name StreamHub WM_CLASS | grep -q "\"$ID\"" || { echo "the window's class isn't $ID"; exit 1; }
+xprop -name StreamHub _NET_WM_ICON | grep -q "Icon (" || { echo "the window has no icon"; exit 1; }
+grep -x "StartupWMClass=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
+
 step "menu-bar popup: the shortcut opens it in the bottom right corner (1440x900 screen)"
 popup() { xwininfo -root -tree | grep -E '"StreamHub".* 360x520\+' | grep -v ' 1x1' | head -1; }
 xdotool key ctrl+alt+b; sleep 3

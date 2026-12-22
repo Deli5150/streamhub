@@ -51,8 +51,9 @@ jobs:
           MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
           MAIN_VITE_GOOGLE_TV_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_TV_CLIENT_ID }}
           MAIN_VITE_GOOGLE_TV_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_TV_CLIENT_SECRET }}
-        # Flatpak IDs need three parts; the other builds keep app.streamhub.
-        run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never -c.linux.appId=app.streamhub.StreamHub
+        # Flatpak IDs need three parts; the other builds keep app.streamhub. The window's class (set
+        # from FLATPAK_ID in main/index.ts) is the id too, so the dock matches it to the launcher entry.
+        run: npx electron-vite build && npx electron-builder --linux flatpak --x64 --publish never -c.linux.appId=app.streamhub.StreamHub -c.linux.desktop.entry.StartupWMClass=app.streamhub.StreamHub
 
       - name: Smoke test
         run: |

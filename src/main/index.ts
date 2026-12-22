@@ -37,6 +37,11 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 // them, and lists them in System Settings → Shortcuts). On X11 the old way still works.
 if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland') app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
 
+// The Flatpak's launcher entry is <its id>.desktop. Electron names the window after this (its X11
+// WM_CLASS, or Wayland app_id), which is how the dock and task switcher match a window to its entry
+// and show its icon; and it's who the desktop's portals (the shortcuts one) take StreamHub to be.
+if (process.platform === 'linux' && process.env.FLATPAK_ID) app.setDesktopName(`${process.env.FLATPAK_ID}.desktop`)
+
 // Kept from the start, for bug reports (see log.ts).
 captureLog()
 
