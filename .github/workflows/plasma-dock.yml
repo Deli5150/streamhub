@@ -33,6 +33,8 @@ jobs:
             plasma-desktop kf6-kirigami qt6-qtdeclarative-devel qt6-qtwayland spectacle xprop xwininfo dbus-daemon dbus-tools \
             mesa-dri-drivers procps-ng util-linux sudo findutils breeze-icon-theme gh
           useradd -m -u 1000 tester
+          # The system installation exists on a real computer even when apps are installed per user.
+          flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: The Flatpak
         if: inputs.run != ''

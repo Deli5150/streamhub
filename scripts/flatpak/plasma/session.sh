@@ -5,6 +5,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ID=app.streamhub.StreamHub
 exec >"$OUT/session.log" 2>&1
 set -x
+# KWin's XWayland display and its Xauthority file (as a Plasma session exports them).
+if [ -z "${DISPLAY:-}" ]; then
+  for i in $(seq 30); do S=$(ls /tmp/.X11-unix/ 2>/dev/null | sort | tail -1); [ -n "$S" ] && break; sleep 1; done
+  export DISPLAY=":${S#X}"
+fi
+[ -z "${XAUTHORITY:-}" ] && XA=$(ls -t "$XDG_RUNTIME_DIR"/xauth_* 2>/dev/null | head -1) && [ -n "$XA" ] && export XAUTHORITY="$XA"
+ls -la /tmp/.X11-unix "$XDG_RUNTIME_DIR"
 echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY XAUTHORITY=${XAUTHORITY:-}"
 flatpak run "$ID" >"$OUT/streamhub.log" 2>&1 &
 sleep 45
