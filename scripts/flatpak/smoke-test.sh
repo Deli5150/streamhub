@@ -21,6 +21,8 @@ ls "$HOME"/.local/share/flatpak/exports/share/icons/hicolor/*/apps/"$ID".png
 grep -x "Icon=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
 
 step "start"
+# KDE's window manager, when it's installed: it's what tells the dock which app a window is.
+if command -v kwin_x11 >/dev/null; then KWIN_COMPOSE=N kwin_x11 --replace >"$SHOTS/kwin.log" 2>&1 & sleep 5; fi
 flatpak run "$ID" >"$SHOTS/run-1.log" 2>&1 &
 sleep 30
 running || { cat "$SHOTS/run-1.log"; echo "StreamHub isn't running"; exit 1; }
@@ -36,13 +38,25 @@ xprop -id "$WIN" WM_CLASS | grep -q "\"$ID\"" || { echo "the window's class isn'
 # (Only its first two numbers, the icon's width and height: the whole icon is too much for xprop.)
 xprop -notype -len 8 -id "$WIN" _NET_WM_ICON | tee /dev/stderr | grep -qE '= [1-9][0-9]*, [1-9][0-9]*|Icon \([1-9][0-9]* x [1-9][0-9]*\)' || { echo "the window has no icon"; exit 1; }
 grep -x "StartupWMClass=$ID" "$HOME/.local/share/flatpak/exports/share/applications/$ID.desktop"
+# The launcher entry, named on the window (KDE lowercases the class, so it goes by this).
+xprop -id "$WIN" _KDE_NET_WM_DESKTOP_FILE _GTK_APPLICATION_ID
+xprop -id "$WIN" _KDE_NET_WM_DESKTOP_FILE | grep -q "= \"$ID\"" || { echo "the window doesn't name its launcher entry"; exit 1; }
+if pgrep -x kwin_x11 >/dev/null; then
+  # Which entry KWin itself gives the window (what the dock is told).
+  echo 'const l = workspace.clientList(); for (let i = 0; i < l.length; i++) print("KWIN-WINDOW " + l[i].resourceClass + " | " + l[i].desktopFileName + " | " + l[i].caption);' > /tmp/kwin-windows.js
+  N=$(dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript string:/tmp/kwin-windows.js string:streamhub-test | awk '/int32/ {print $2}')
+  dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$N" org.kde.kwin.Script.run >/dev/null 2>&1 || dbus-send --session --print-reply --dest=org.kde.KWin "/$N" org.kde.kwin.Script.run >/dev/null 2>&1 || true
+  sleep 2
+  grep "KWIN-WINDOW" "$SHOTS/kwin.log" || true
+  grep -q "KWIN-WINDOW .* | $ID | StreamHub" "$SHOTS/kwin.log" || { echo "KWin doesn't take the window for $ID"; exit 1; }
+fi
 
 step "menu-bar popup: the shortcut opens it in the bottom right corner (1440x900 screen)"
-popup() { xwininfo -root -tree | grep -E '"StreamHub".* 360x520\+' | grep -v ' 1x1' | head -1; }
+popup() { xwininfo -root -tree | grep -E '"StreamHub".* 360x520[+-]' | head -1; }
 xdotool key ctrl+alt+b; sleep 3
 P=$(popup); echo "$P"
 shot popup
-echo "$P" | grep -q '360x520+1074+374' || { echo "the popup isn't open in the bottom right"; exit 1; }
+echo "$P" | grep -qE '360x520[+-][0-9-]+[+-][0-9-]+ +\+1074\+374' || { echo "the popup isn't open in the bottom right"; exit 1; }
 xdotool key ctrl+alt+b; sleep 2
 xwininfo -id "$(echo "$P" | awk '{print $1}')" | grep -q 'IsUnMapped' || { echo "the shortcut didn't close the popup"; exit 1; }
 flatpak run --command=sh "$ID" -c 'cat /.flatpak-info; echo; echo FLATPAK_ID=$FLATPAK_ID' | tee "$SHOTS/sandbox.txt"

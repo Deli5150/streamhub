@@ -20,6 +20,7 @@ import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
 import { quietly, syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
 import { adoptWallpapers, setWallpapers, wallpaperState } from './wallpapers'
+import { setX11DesktopFile } from './x11DesktopFile'
 import { getEvents } from './events'
 import { installTwitchAdFilter, prepareTwitchPlayer, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages, xPostDetail } from './providers/x'
@@ -115,8 +116,16 @@ function setupSessions(): void {
   })
 }
 
+/**
+ * The Flatpak runs on X11 (XWayland under a Wayland desktop, see package.json's flatpak args), where
+ * the window names its launcher entry itself before it first shows (x11DesktopFile.ts): that's how
+ * the dock knows it's StreamHub and shows its icon.
+ */
+const NAME_X11_ENTRY = process.platform === 'linux' && Boolean(process.env.FLATPAK_ID)
+
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
+    show: !NAME_X11_ENTRY,
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -141,6 +150,14 @@ function createWindow(): BrowserWindow {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
+  if (NAME_X11_ENTRY) {
+    const handle = win.getNativeWindowHandle()
+    const named = setX11DesktopFile(handle.length >= 4 ? handle.readUInt32LE(0) : 0, process.env.FLATPAK_ID!)
+    // Shown either way, and without waiting long on an X server that doesn't answer.
+    void Promise.race([named, new Promise((r) => setTimeout(r, 1500))])
+      .catch((e) => console.warn('[window] couldn’t name the launcher entry:', (e as Error).message))
+      .finally(() => !win.isDestroyed() && win.show())
+  }
   loadRenderer(win)
   mainWindow = win
   iconForNewWindow(win)
