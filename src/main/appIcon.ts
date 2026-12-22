@@ -19,13 +19,20 @@ const defaultWindowIcon = (): Electron.NativeImage => {
   return process.platform === 'linux' ? icon.resize({ width: 256, height: 256, quality: 'best' }) : icon
 }
 
+/** A colour or holiday icon for a window, or the default one if it can't be read (an empty icon shows nothing). */
+function windowIcon(id: string): Electron.NativeImage {
+  const icon = id === 'default' ? defaultWindowIcon() : nativeImage.createFromPath(path.join(DIR, 'win', `${id}.png`))
+  if (icon.isEmpty()) console.warn(`[app icon] ${id} couldn't be read; using the default`)
+  return icon.isEmpty() ? defaultWindowIcon() : icon
+}
+
 function apply(getWindow: () => BrowserWindow | null): void {
   const id = appIconFor(getSettings())
   if (id === shown) return
   shown = id
   const isDefault = id === 'default'
   if (process.platform === 'darwin') app.dock?.setIcon(nativeImage.createFromPath(isDefault ? DEFAULT : path.join(DIR, 'mac', `${id}.png`)))
-  else getWindow()?.setIcon(isDefault ? defaultWindowIcon() : nativeImage.createFromPath(path.join(DIR, 'win', `${id}.png`)))
+  else getWindow()?.setIcon(windowIcon(id))
 }
 
 export function startAppIcon(getWindow: () => BrowserWindow | null): void {
@@ -39,5 +46,5 @@ export function startAppIcon(getWindow: () => BrowserWindow | null): void {
 /** A new window starts with the default icon (Windows, Linux): give it the current one. */
 export function iconForNewWindow(win: BrowserWindow): void {
   if (process.platform === 'darwin' || shown === '' || shown === 'default') return
-  win.setIcon(nativeImage.createFromPath(path.join(DIR, 'win', `${shown}.png`)))
+  win.setIcon(windowIcon(shown))
 }
