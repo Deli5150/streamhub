@@ -9,6 +9,7 @@ import {
   mergeDocs,
   mergeLogins,
   mergeWatchLater,
+  noteStoreChange,
   stampChanges,
   syncOnce,
   type SyncCookie,
@@ -22,6 +23,21 @@ const data = (over: Partial<SyncedData> = {}): SyncedData => ({ settings: { them
 const item = (id: string, savedAt: number): SavedItem => ({ id, kind: 'vod', channelKey: 'twitch:a', platform: 'twitch', displayName: 'A', savedAt })
 
 describe('sync fields', () => {
+  it("doesn't count a fresh device's defaults as changes (so they can't replace combined channels)", () => {
+    // A device that never saved settings writes them all out on its first change (here the theme).
+    const defaults = { theme: 'default', notifyLive: true, combined: [] } as unknown as Settings
+    const after = { ...defaults, theme: 'ocean' } as Settings
+    const current = { data: data({ settings: after }), watchLater: [] }
+    // Compared with the settings in effect before (defaults filled in), only the theme changed.
+    const meta = emptyMeta()
+    expect(noteStoreChange(meta, 'settings', defaults, after, current, 100)).toBe(true)
+    expect(meta.fieldAt).toEqual({ 'settings.theme': 100 })
+    // The cloud's combined channels (older) then still win over this device's empty default.
+    const local = localDoc(current.data, [], meta)
+    const remote = { ...emptyDoc(), fields: { 'settings.combined': { at: 50, value: [{ id: 'g', memberKeys: ['twitch:a', 'youtube:a'], mainKey: 'twitch:a', defaultKey: 'twitch:a' }] } } }
+    expect(incomingFields(local, mergeDocs(local, remote))).toHaveProperty(['settings.combined'])
+  })
+
   it('stamps only what changed', () => {
     const meta = emptyMeta()
     stampChanges(meta, { data: data(), watchLater: [] }, { data: data({ settings: { theme: 'ocean', notifyLive: true } }), watchLater: [] }, 100)

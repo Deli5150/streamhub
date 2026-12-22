@@ -2,11 +2,11 @@ import { Platform as OS } from 'react-native'
 import CookieManager from '@preeternal/react-native-cookie-manager'
 import { noteStoreChange, siteCookie, syncOnce, type SyncCookie, type SyncDevice, type SyncedData, type SyncMeta } from '@shared/sync'
 import { driveFile } from '@shared/syncDrive'
-import type { Platform, SyncStatus } from '@shared/types'
+import type { Platform, Settings, SyncStatus } from '@shared/types'
 import { googleEmail, googleFetch, googleSyncSignIn, googleSyncSignOut } from '../desktop/googleAuth'
 import { LOGIN_ORIGINS, sessionFor } from '../desktop/net'
 import { store } from '../desktop/store'
-import { getSettings, updateSettings } from './settings'
+import { getSettings, updateSettings, withDefaults } from './settings'
 
 // Sync with Google on the phone (the desktop's src/main/sync.ts; format and merge in
 // src/shared/sync.ts). Same file in your Drive, so the phone and computers share settings, follows,
@@ -195,7 +195,11 @@ export function startSync(update: () => void, refollow: (p: Platform) => void): 
   store.onChange((key, prev, next) => {
     if (applying) return
     const meta = JSON.parse(JSON.stringify(store.get('syncMeta'))) as SyncMeta
-    if (noteStoreChange(meta, key, prev, next, { data: syncedData(), watchLater: store.get('watchLater') }, Date.now())) {
+    // Settings as they were in effect, defaults included: a device that never saved its settings
+    // writes them all out on its first change, and its defaults (no combined channels, the default
+    // theme) mustn't count as changes, or they'd replace your settings on every other device.
+    const before = key === 'settings' ? withDefaults(prev as Partial<Settings> | undefined) : prev
+    if (noteStoreChange(meta, key, before, next, { data: syncedData(), watchLater: store.get('watchLater') }, Date.now())) {
       store.set('syncMeta', meta)
       scheduleSoon()
     }

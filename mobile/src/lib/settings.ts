@@ -17,8 +17,10 @@ export const DEFAULT_SETTINGS: Settings = {
   combined: []
 }
 
-export function getSettings(): Settings {
-  const saved = store.get('settings')
+export const getSettings = (): Settings => withDefaults(store.get('settings'))
+
+/** Saved settings (which may lack keys never changed on this device) with the defaults filled in. */
+export function withDefaults(saved: Partial<Settings> | undefined): Settings {
   return { ...DEFAULT_SETTINGS, ...saved, menubar: { ...DEFAULT_SETTINGS.menubar, ...saved?.menubar } }
 }
 

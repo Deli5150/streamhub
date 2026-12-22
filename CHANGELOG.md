@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5-beta.2]
+
+### Fixed
+
+- **Sync with Google no longer erases your combined channels and settings.** When you turned on Sync on a new device (or one where you'd never changed a setting), the first setting you changed there sent all of that device's default settings to your other devices: no combined channels, the default theme, shortcuts and menu bar settings. Now only what you actually change is synced.
+
 ## [2.0.5-beta.1]
 
 ### Fixed

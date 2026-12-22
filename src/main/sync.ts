@@ -1,10 +1,10 @@
 import type { Cookie } from 'electron'
 import { cookieMatches, noteStoreChange, syncOnce, type SyncCookie, type SyncDevice, type SyncedData } from '@shared/sync'
 import { driveFile } from '@shared/syncDrive'
-import type { Platform, SyncStatus } from '@shared/types'
+import type { Platform, Settings, SyncStatus } from '@shared/types'
 import { googleAccount } from './googleAuth'
 import { sessionFor } from './net'
-import { getSettings, updateSettings } from './settings'
+import { getSettings, updateSettings, withDefaults } from './settings'
 import { store } from './store'
 
 // Sync with Google (see shared/sync.ts for the format and merge): this computer's side. The file
@@ -212,7 +212,11 @@ export function startSync(update: () => void, refollow: (p: Platform) => void): 
   store.onChange((key, prev, next) => {
     if (applying) return
     const meta = structuredClone(store.get('syncMeta'))
-    if (noteStoreChange(meta, key, prev, next, { data: syncedData(), watchLater: store.get('watchLater') }, Date.now())) {
+    // Settings as they were in effect, defaults included: a device that never saved its settings
+    // writes them all out on its first change, and its defaults (no combined channels, the default
+    // theme) mustn't count as changes, or they'd replace your settings on every other device.
+    const before = key === 'settings' ? withDefaults(prev as Partial<Settings> | undefined) : prev
+    if (noteStoreChange(meta, key, before, next, { data: syncedData(), watchLater: store.get('watchLater') }, Date.now())) {
       store.set('syncMeta', meta)
       scheduleSoon()
     }
