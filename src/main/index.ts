@@ -1,5 +1,5 @@
 import { iconForNewWindow, startAppIcon } from './appIcon'
-import { app, BrowserWindow, ipcMain, powerSaveBlocker, session, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, powerSaveBlocker, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
 import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategory, type Platform, type Settings, type WallpaperState } from '@shared/types'
 import { setupAppMenu } from './appMenu'
@@ -122,7 +122,9 @@ function createWindow(): BrowserWindow {
     minWidth: 900,
     minHeight: 560,
     title: 'StreamHub',
-    icon: ICON,
+    // Linux: at most 256 px. The window carries its icon itself on X11 (the dock's fallback), and the
+    // full 1024 px one is too big to fit there, which left the window with no icon at all.
+    icon: process.platform === 'linux' ? nativeImage.createFromPath(ICON).resize({ width: 256, height: 256, quality: 'best' }) : ICON,
     // macOS: translucent window over the native material, like the Glaze app.
     ...(isMac
       ? { vibrancy: 'under-window' as const, visualEffectState: 'active' as const, backgroundColor: '#00000000' }
