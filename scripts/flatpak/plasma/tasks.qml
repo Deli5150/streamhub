@@ -21,13 +21,13 @@ Window {
         width: 120
         Kirigami.Icon { source: model.decoration; width: 64; height: 64 }
         Text { color: "white"; width: 120; elide: Text.ElideRight; text: model.display }
-        Component.onCompleted: console.log("TASK " + model.display + " | appId=" + model.AppId + " | appName=" + model.AppName
+        Component.onCompleted: console.warn("TASK " + model.display + " | appId=" + model.AppId + " | appName=" + model.AppName
           + " | launcher=" + model.LauncherUrlWithoutIcon + " | window=" + model.IsWindow + " | icon=" + model.decoration)
       }
     }
   }
   Timer {
     interval: 5000; running: true
-    onTriggered: row.grabToImage(function (r) { r.saveToFile(Qt.application.arguments[Qt.application.arguments.length - 1]); console.log("SAVED"); Qt.quit() })
+    onTriggered: row.grabToImage(function (r) { r.saveToFile(Qt.application.arguments[Qt.application.arguments.length - 1]); console.warn("SAVED"); Qt.quit() })
   }
 }

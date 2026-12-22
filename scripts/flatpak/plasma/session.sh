@@ -12,6 +12,7 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 [ -z "${XAUTHORITY:-}" ] && XA=$(ls -t "$XDG_RUNTIME_DIR"/xauth_* 2>/dev/null | head -1) && [ -n "$XA" ] && export XAUTHORITY="$XA"
 ls -la /tmp/.X11-unix "$XDG_RUNTIME_DIR"; flatpak run --command=sh app.streamhub.StreamHub -c 'echo "sandbox: DISPLAY=$DISPLAY XAUTHORITY=$XAUTHORITY"; ls -la /tmp/.X11-unix; od -c "$XAUTHORITY" | head -8'
+W=$(ls "$XDG_RUNTIME_DIR" | grep -E '^wayland-[^.]+$' | head -1); export WAYLAND_DISPLAY="$W"
 echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY XAUTHORITY=${XAUTHORITY:-}"
 flatpak run "$ID" >"$OUT/streamhub.log" 2>&1 &
 sleep 45
@@ -29,10 +30,10 @@ JS
 N=$(dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript string:/tmp/kwin-windows.js string:dump | awk '/int32/ {print $2}')
 dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$N" org.kde.kwin.Script.run >/dev/null 2>&1 || true
 sleep 2
-grep KWIN-WINDOW "$OUT/kwin.log"
+grep KWIN-WINDOW "$OUT/kwin.log" || echo "(KWin printed nothing; script $N)"
 # What the dock (Plasma's task manager) gets for each task, and the icon it draws.
 echo "== Plasma task manager"
-timeout 30 /usr/lib64/qt6/bin/qml "$HERE/tasks.qml" -- "$OUT/tasks.png" 2>&1 | grep -E "TASK|SAVED|rror"
+timeout 30 /usr/lib64/qt6/bin/qml "$HERE/tasks.qml" -- "$OUT/tasks.png" >"$OUT/tasks.log" 2>&1; grep -E "TASK|SAVED" "$OUT/tasks.log" || tail -20 "$OUT/tasks.log"
 # The real panel too, when plasmashell runs here.
 plasmashell --no-respawn >"$OUT/plasmashell.log" 2>&1 &
 sleep 25
