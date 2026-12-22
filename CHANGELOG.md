@@ -2,6 +2,12 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.5-beta.5]
+
+### Fixed
+
+- **Linux: StreamHub's icon shows in the dock on KDE Plasma** while it's open. In 2.0.5-beta.4, the dock button for StreamHub's window was still blank.
+
 ## [2.0.5-beta.4]
 
 ### New
