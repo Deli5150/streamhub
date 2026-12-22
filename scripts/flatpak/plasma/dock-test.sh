@@ -10,7 +10,7 @@ flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//25.
 flatpak install --user -y --noninteractive "$BUNDLE"
 export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
-export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_COMPOSE=Q QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1 LIBGL_ALWAYS_SOFTWARE=1 QT_QUICK_BACKEND=software
+export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_COMPOSE=Q QT_QPA_PLATFORM=wayland QT_FORCE_STDERR_LOGGING=1 LIBGL_ALWAYS_SOFTWARE=1 QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME=kde
 kbuildsycoca6 >/dev/null 2>&1
 timeout 600 kwin_wayland_wrapper --virtual --xwayland --width 1440 --height 900 --socket wayland-test \
   --exit-with-session "$HERE/session.sh $OUT" >"$OUT/kwin.log" 2>&1

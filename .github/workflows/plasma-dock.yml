@@ -30,7 +30,7 @@ jobs:
       - name: Plasma
         run: |
           dnf install -y --setopt=install_weak_deps=False flatpak kwin-wayland xorg-x11-server-Xwayland plasma-workspace \
-            plasma-desktop kf6-kirigami qt6-qtdeclarative-devel qt6-qtwayland spectacle xprop xwininfo dbus-daemon dbus-tools \
+            plasma-desktop plasma-integration kactivitymanagerd kf6-kirigami qt6-qtdeclarative-devel qt6-qtwayland spectacle xprop xwininfo dbus-daemon dbus-tools \
             mesa-dri-drivers procps-ng util-linux sudo findutils breeze-icon-theme gh
           useradd -m -u 1000 tester
           # The system installation exists on a real computer even when apps are installed per user.

@@ -35,7 +35,9 @@ grep KWIN-WINDOW "$OUT/kwin.log" || echo "(KWin printed nothing; script $N)"
 echo "== Plasma task manager"
 timeout 30 /usr/lib64/qt6/bin/qml "$HERE/tasks.qml" -- "$OUT/tasks.png" >"$OUT/tasks.log" 2>&1; grep -E "TASK|SAVED" "$OUT/tasks.log" || tail -20 "$OUT/tasks.log"
 # The real panel too, when plasmashell runs here.
+(kactivitymanagerd || /usr/libexec/kactivitymanagerd) >/dev/null 2>&1 &
+sleep 3
 plasmashell --no-respawn >"$OUT/plasmashell.log" 2>&1 &
-sleep 25
+sleep 40
 timeout 20 spectacle -b -n -f -o "$OUT/screen.png" >/dev/null 2>&1 || echo "no screenshot"
 echo "== streamhub log"; grep -iE "window|launcher|x11|error" "$OUT/streamhub.log" | head -30
