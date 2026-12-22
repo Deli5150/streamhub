@@ -1,7 +1,7 @@
 import { iconForNewWindow, startAppIcon } from './appIcon'
 import { app, BrowserWindow, ipcMain, powerSaveBlocker, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
-import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategory, type Platform, type Settings } from '@shared/types'
+import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategory, type Platform, type Settings, type WallpaperState } from '@shared/types'
 import { setupAppMenu } from './appMenu'
 import { flushCookies, startSessionKeeper } from './sessionKeeper'
 import { captureLog, recentLog } from './log'
@@ -18,7 +18,8 @@ import { guardFullScreen, playerClosed, setAppFullScreen, windowOf } from './ful
 import { closePip, openPip, registerPipControls, setPipRenderer, setupAutoPip } from './pip'
 import { closeCast, registerCast } from './cast'
 import { youtubeChapters } from './providers/youtube'
-import { syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
+import { quietly, syncNow, syncOnFocus, syncSignIn, syncSignOut } from './sync'
+import { adoptWallpapers, setWallpapers, wallpaperState } from './wallpapers'
 import { getEvents } from './events'
 import { installTwitchAdFilter, prepareTwitchPlayer, twitchPlayerStalled } from './twitchAds'
 import { xChatMessages, xPostDetail } from './providers/x'
@@ -244,6 +245,8 @@ function registerIpc(): void {
   )
   ipcMain.handle('open-external', (_, url: string) => /^https:\/\//.test(url) && shell.openExternal(url))
   ipcMain.handle('feedback-info', () => ({ version, steam: isSteamCopy(), log: recentLog() }))
+  ipcMain.handle('wallpapers-get', () => wallpaperState())
+  ipcMain.handle('wallpapers-set', (_, w: WallpaperState, adopt?: boolean) => (adopt ? adoptWallpapers(w, quietly) : setWallpapers(w)))
   ipcMain.handle('update-settings', (_, patch: Partial<Settings>) => {
     // Shortcuts go through set-shortcuts (validated); everything else is merged as-is.
     const { shortcuts: _ignored, ...rest } = patch ?? {}

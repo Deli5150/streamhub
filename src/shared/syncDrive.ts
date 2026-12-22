@@ -15,6 +15,11 @@ export interface DriveFile {
   email(): Promise<string | undefined>
   /** Forget the file's id (after signing in to another account). */
   reset(): void
+  /** Other files in the app folder whose names start with `prefix` (the wallpapers' images). */
+  listFiles(prefix: string): Promise<Array<{ id: string; name: string; createdTime: string }>>
+  uploadFile(name: string, bytes: Uint8Array, mimeType: string): Promise<void>
+  downloadFile(id: string): Promise<{ bytes: Uint8Array; mimeType: string }>
+  deleteFile(id: string): Promise<void>
 }
 
 /**
@@ -98,6 +103,50 @@ export function driveFile(authFetch: AuthFetch): DriveFile {
 
     reset() {
       fileId = null
+    },
+
+    async listFiles(prefix) {
+      const q = encodeURIComponent(`name contains '${prefix.replace(/'/g, "\\'")}'`)
+      const out: Array<{ id: string; name: string; createdTime: string }> = []
+      let page = ''
+      do {
+        const res = await json<{ files?: Array<{ id: string; name: string; createdTime: string }>; nextPageToken?: string }>(
+          `${DRIVE}/files?spaces=appDataFolder&q=${q}&fields=nextPageToken,files(id,name,createdTime)&pageSize=100${page ? `&pageToken=${page}` : ''}`
+        )
+        out.push(...(res.files ?? []).filter((f) => f.name.startsWith(prefix)))
+        page = res.nextPageToken ?? ''
+      } while (page)
+      return out
+    },
+
+    async uploadFile(name, bytes, mimeType) {
+      const boundary = `streamhub${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+      const enc = new TextEncoder()
+      const head = enc.encode(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: ['appDataFolder'] })}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`
+      )
+      const tail = enc.encode(`\r\n--${boundary}--`)
+      const body = new Uint8Array(head.length + bytes.length + tail.length)
+      body.set(head, 0)
+      body.set(bytes, head.length)
+      body.set(tail, head.length + bytes.length)
+      const res = await authFetch(`${UPLOAD}/files?uploadType=multipart&fields=id`, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body
+      })
+      if (!res.ok) throw await driveError(res, 'wallpaper upload')
+    },
+
+    async downloadFile(id) {
+      const res = await authFetch(`${DRIVE}/files/${id}?alt=media`)
+      if (!res.ok) throw await driveError(res, 'wallpaper download')
+      return { bytes: new Uint8Array(await res.arrayBuffer()), mimeType: res.headers.get('content-type')?.split(';')[0] ?? 'application/octet-stream' }
+    },
+
+    async deleteFile(id) {
+      const res = await authFetch(`${DRIVE}/files/${id}`, { method: 'DELETE' })
+      if (!res.ok && res.status !== 404) throw await driveError(res, 'wallpaper cleanup')
     }
   }
 }

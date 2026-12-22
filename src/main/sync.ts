@@ -1,4 +1,4 @@
-import type { Cookie } from 'electron'
+import { BrowserWindow, type Cookie } from 'electron'
 import { cookieMatches, noteStoreChange, syncOnce, type SyncCookie, type SyncDevice, type SyncedData } from '@shared/sync'
 import { driveFile } from '@shared/syncDrive'
 import type { Platform, Settings, SyncStatus } from '@shared/types'
@@ -6,6 +6,7 @@ import { googleAccount } from './googleAuth'
 import { sessionFor } from './net'
 import { getSettings, updateSettings, withDefaults } from './settings'
 import { store } from './store'
+import { downloadWallpapers, uploadWallpapers, wallpaperState } from './wallpapers'
 
 // Sync with Google (see shared/sync.ts for the format and merge): this computer's side. The file
 // lives in the signed-in Google account's Drive app folder, which only StreamHub can see. Syncing
@@ -32,7 +33,15 @@ export function syncStatus(): SyncStatus {
 
 // ---------- This device's data ----------
 
-const syncedData = (): SyncedData => ({ settings: getSettings(), muted: store.get('muted'), follows: store.get('follows'), ytPlaylists: store.get('ytPlaylists') })
+const syncedData = (): SyncedData => ({
+  settings: getSettings(),
+  muted: store.get('muted'),
+  follows: store.get('follows'),
+  ytPlaylists: store.get('ytPlaylists'),
+  wallpapers: store.get('wallpapers')
+})
+/** Wallpapers from another device came in (their images may still be on their way). */
+let wallpapersArrived = false
 
 function toSyncCookie(c: Cookie): SyncCookie {
   return {
@@ -99,6 +108,10 @@ const device: SyncDevice = {
       if (patch.muted) store.set('muted', patch.muted)
       if (patch.follows) store.set('follows', { ...store.get('follows'), ...patch.follows })
       if (patch.ytPlaylists) store.set('ytPlaylists', patch.ytPlaylists)
+      if (patch.wallpapers) {
+        store.set('wallpapers', patch.wallpapers)
+        wallpapersArrived = true
+      }
     })
   },
   setWatchLater: (items) => quietly(() => store.set('watchLater', items)),
@@ -125,7 +138,8 @@ const device: SyncDevice = {
   }
 }
 
-function quietly(fn: () => void): void {
+/** Runs a store change that isn't a change made here (Sync doesn't send it as one). */
+export function quietly(fn: () => void): void {
   applying = true
   try {
     fn()
@@ -164,7 +178,20 @@ export function syncNow(): Promise<void> {
 }
 
 async function runSync(): Promise<void> {
+  // Wallpaper images go up before the sync file that lists them, and come down after it.
+  await uploadWallpapers(drive)
   await syncOnce(device)
+  const got = await downloadWallpapers(drive).catch((e) => {
+    console.warn('[sync] wallpapers:', (e as Error).message)
+    return false
+  })
+  if (got || wallpapersArrived) {
+    const w = wallpaperState()
+    if (w) {
+      wallpapersArrived = false
+      for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('wallpapers', w)
+    }
+  }
   // The account's address, if it couldn't be read at sign-in (e.g. Drive wasn't enabled yet).
   if (!email) {
     email = await drive.email()

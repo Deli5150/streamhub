@@ -23,6 +23,22 @@ const data = (over: Partial<SyncedData> = {}): SyncedData => ({ settings: { them
 const item = (id: string, savedAt: number): SavedItem => ({ id, kind: 'vod', channelKey: 'twitch:a', platform: 'twitch', displayName: 'A', savedAt })
 
 describe('sync fields', () => {
+  it('syncs the wallpapers as one field, stamped only when they change', () => {
+    const w = { images: ['abc.jpg'], fit: 'cover', zoom: 1, rotation: 0, multiEnabled: false }
+    const meta = emptyMeta()
+    // A device's own wallpapers on record for the first time (adopted, not stamped) go up as never changed…
+    const local = localDoc(data({ wallpapers: w }), [], meta)
+    expect(local.fields.wallpapers).toEqual({ at: 0, value: w })
+    // …so the cloud's, where there are some, win.
+    const cloud = { ...emptyDoc(), fields: { wallpapers: { at: 5, value: { ...w, images: ['def.png'] } } } }
+    expect(incomingFields(local, mergeDocs(local, cloud)).wallpapers.value).toEqual({ ...w, images: ['def.png'] })
+    // A change made here is stamped, and wins.
+    const changed = { ...w, zoom: 2 }
+    expect(noteStoreChange(meta, 'wallpapers', w, changed, { data: data({ wallpapers: changed }), watchLater: [] }, 9)).toBe(true)
+    expect(meta.fieldAt.wallpapers).toBe(9)
+    expect(fromFields({ wallpapers: changed }, data()).wallpapers).toEqual(changed)
+  })
+
   it("doesn't count a fresh device's defaults as changes (so they can't replace combined channels)", () => {
     // A device that never saved settings writes them all out on its first change (here the theme).
     const defaults = { theme: 'default', notifyLive: true, combined: [] } as unknown as Settings

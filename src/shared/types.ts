@@ -426,6 +426,16 @@ export function uniqueChannels(channels: Channel[]): Channel[] {
   return channels.filter((c) => !seen.has(c.key) && Boolean(seen.add(c.key)))
 }
 
+/** The home screen's wallpapers, as the page shows them (see renderer lib/background.ts). */
+export interface WallpaperState {
+  /** Data URLs. */
+  images: string[]
+  fit: 'cover' | 'contain' | 'fill'
+  zoom: number
+  rotation: number
+  multiEnabled: boolean
+}
+
 export interface Api {
   getState(): Promise<AppState>
   login(p: Platform): Promise<void>
@@ -524,6 +534,12 @@ export interface Api {
   onGpuGone(cb: () => void): () => void
   /** ⌘R / Ctrl+R from the View menu: reload the stream being watched. */
   onReloadStream(cb: () => void): () => void
+  /** The wallpapers as synced, or null if this computer has none on record yet. */
+  getWallpapers(): Promise<WallpaperState | null>
+  /** The user changed the wallpapers here; `adopt`: the page's own from before they synced (not a change). */
+  setWallpapers(w: WallpaperState, adopt?: boolean): Promise<void>
+  /** Wallpapers from another device, through Sync. */
+  onWallpapers(cb: (w: WallpaperState) => void): () => void
   /** Adds the item to Watch Later, or removes it if it's already there. */
   toggleSaved(item: Omit<SavedItem, 'savedAt'>): Promise<void>
   removeSaved(id: string): Promise<void>

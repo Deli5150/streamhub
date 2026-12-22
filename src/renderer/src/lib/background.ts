@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
+import type { WallpaperState } from '@shared/types'
 
 // Home-screen wallpapers. Images are data URLs kept in IndexedDB (too large for localStorage);
-// the small fit/zoom/rotation settings live in localStorage.
+// the small fit/zoom/rotation settings live in localStorage. They sync with Google through the main
+// process (main/wallpapers.ts): every change here goes there, and wallpapers from another device
+// come back through onWallpapers.
 
 export const MAX_WALLPAPERS = 10
 export type BackgroundFit = 'cover' | 'contain' | 'fill'
@@ -56,25 +59,58 @@ interface BackgroundState extends BackgroundSettings {
   update(patch: Partial<BackgroundSettings>): void
 }
 
-export const useBackground = create<BackgroundState>((set, get) => ({
-  ...readSettings(),
-  images: [],
-  loaded: false,
-  async load() {
-    if (get().loaded) return
-    const images = (await idb<string[] | undefined>('readonly', (s) => s.get(IMAGES_KEY)).catch(() => undefined)) ?? []
-    set({ images, loaded: true })
-  },
-  async setImages(images) {
-    await idb('readwrite', (s) => s.put(images.slice(0, MAX_WALLPAPERS), IMAGES_KEY))
-    set({ images: images.slice(0, MAX_WALLPAPERS) })
-  },
-  update(patch) {
-    const { fit, zoom, rotation, multiEnabled } = { ...get(), ...patch }
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ fit, zoom, rotation, multiEnabled }))
-    set(patch)
+const snapshot = (s: BackgroundState): WallpaperState => ({ images: s.images, fit: s.fit, zoom: s.zoom, rotation: s.rotation, multiEnabled: s.multiEnabled })
+
+/** Saves wallpapers on this computer (IndexedDB and localStorage), without telling Sync. */
+async function keep(w: WallpaperState): Promise<void> {
+  await idb('readwrite', (s) => s.put(w.images.slice(0, MAX_WALLPAPERS), IMAGES_KEY))
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ fit: w.fit, zoom: w.zoom, rotation: w.rotation, multiEnabled: w.multiEnabled }))
+}
+
+let pushTimer: ReturnType<typeof setTimeout> | undefined
+
+export const useBackground = create<BackgroundState>((set, get) => {
+  /** Tells Sync about a change made here (sliders send once they settle). */
+  const push = (delay = 0): void => {
+    clearTimeout(pushTimer)
+    pushTimer = setTimeout(() => void window.api.setWallpapers(snapshot(get())), delay)
   }
-}))
+  return {
+    ...readSettings(),
+    images: [],
+    loaded: false,
+    async load() {
+      if (get().loaded) return
+      const images = (await idb<string[] | undefined>('readonly', (s) => s.get(IMAGES_KEY)).catch(() => undefined)) ?? []
+      set({ images, loaded: true })
+      window.api.onWallpapers((w) => {
+        set({ ...w, images: w.images.slice(0, MAX_WALLPAPERS) })
+        void keep(w)
+      })
+      // What Sync has on record wins (it may have come from another device while this was closed).
+      // Without a record yet, this computer's wallpapers become it, not as a change, so another
+      // device's win where there are any.
+      const synced = await window.api.getWallpapers().catch(() => null)
+      if (synced) {
+        if (JSON.stringify(synced) !== JSON.stringify(snapshot(get()))) {
+          set({ ...synced, images: synced.images.slice(0, MAX_WALLPAPERS) })
+          await keep(synced)
+        }
+      } else if (images.length) void window.api.setWallpapers(snapshot(get()), true)
+    },
+    async setImages(images) {
+      await idb('readwrite', (s) => s.put(images.slice(0, MAX_WALLPAPERS), IMAGES_KEY))
+      set({ images: images.slice(0, MAX_WALLPAPERS) })
+      push()
+    },
+    update(patch) {
+      const { fit, zoom, rotation, multiEnabled } = { ...get(), ...patch }
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ fit, zoom, rotation, multiEnabled }))
+      set(patch)
+      push(600)
+    }
+  }
+})
 
 export const fileToDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {

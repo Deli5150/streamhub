@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import { emptyMeta, type SyncMeta } from '@shared/sync'
+import { emptyMeta, type SyncedWallpapers, type SyncMeta } from '@shared/sync'
 import type { Channel, ImportedPlaylist, LiveInfo, Platform, SavedItem, Settings } from '@shared/types'
 
 interface Data {
@@ -24,6 +24,8 @@ interface Data {
   secrets: Record<string, string>
   /** Sync with Google bookkeeping (see sync.ts). */
   syncMeta: SyncMeta
+  /** The home screen's wallpapers, as synced (images in userData/wallpapers; see wallpapers.ts). */
+  wallpapers?: SyncedWallpapers
 }
 
 type ChangeListener = <K extends keyof Data>(key: K, prev: Data[K], next: Data[K]) => void

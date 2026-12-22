@@ -1,6 +1,6 @@
 import { PLATFORMS, type Channel, type ImportedPlaylist, type Platform, type SavedItem, type Settings } from './types'
 
-// "Sync with Google": settings, follows, Watch Later and platform logins kept in one JSON
+// "Sync with Google": settings, follows, Watch Later, wallpapers and platform logins kept in one JSON
 // file in the user's own Google Drive app folder, shared by the desktop and mobile apps. This module
 // is the format and the merge; each app reads its store into a doc, merges it with the downloaded
 // one, applies what changed and uploads the result.
@@ -13,7 +13,7 @@ import { PLATFORMS, type Channel, type ImportedPlaylist, type Platform, type Sav
 
 export const SYNC_FILE = 'streamhub-sync.json'
 
-/** Settings that follow you between devices (window/device-only ones such as wallpapers aren't in Settings). */
+/** Settings that follow you between devices (the wallpapers sync too, as their own field: SyncedWallpapers). */
 export const SYNCED_SETTINGS = ['theme', 'notifyLive', 'blockTwitchAds', 'pipOnMinimize', 'combined', 'shortcuts', 'menubar'] as const satisfies ReadonlyArray<keyof Settings>
 
 export interface SyncField {
@@ -51,6 +51,22 @@ export interface SyncDoc {
   }
 }
 
+/**
+ * The desktop home screen's wallpapers: the images, by id (each one a file of its own in the Drive
+ * app folder, named after its content, see syncDrive), and how they're shown. One field: the newest
+ * set wins.
+ */
+export interface SyncedWallpapers {
+  images: string[]
+  fit: string
+  zoom: number
+  rotation: number
+  multiEnabled: boolean
+}
+
+/** Drive file name of a wallpaper image, from its id. */
+export const wallpaperFileName = (id: string): string => `wallpaper-${id}`
+
 /** The parts of a device's store that sync. */
 export interface SyncedData {
   settings: Partial<Settings>
@@ -58,6 +74,8 @@ export interface SyncedData {
   follows: Partial<Record<Platform, Channel[]>>
   /** Imported YouTube playlists (one field: the newest list wins). */
   ytPlaylists?: ImportedPlaylist[]
+  /** Desktop only (the phones keep their own); absent until this device has some or got some. */
+  wallpapers?: SyncedWallpapers
 }
 
 /** Per-device bookkeeping kept next to the store. */
@@ -84,6 +102,7 @@ export function toFields(d: SyncedData): Record<string, unknown> {
   for (const k of SYNCED_SETTINGS) if (d.settings[k] !== undefined) out[`settings.${k}`] = d.settings[k]
   for (const p of PLATFORMS) if (d.follows[p]) out[`follows.${p}`] = d.follows[p]
   if (d.ytPlaylists) out.ytPlaylists = d.ytPlaylists
+  if (d.wallpapers) out.wallpapers = d.wallpapers
   return out
 }
 
@@ -93,13 +112,15 @@ export function fromFields(fields: Record<string, unknown>, base: SyncedData): S
   const follows = { ...base.follows }
   let muted = base.muted
   let ytPlaylists = base.ytPlaylists
+  let wallpapers = base.wallpapers
   for (const [k, v] of Object.entries(fields)) {
     if (k === 'muted') muted = v as string[]
     else if (k === 'ytPlaylists') ytPlaylists = v as ImportedPlaylist[]
+    else if (k === 'wallpapers') wallpapers = v as SyncedWallpapers
     else if (k.startsWith('settings.') && (SYNCED_SETTINGS as readonly string[]).includes(k.slice(9))) (settings as Record<string, unknown>)[k.slice(9)] = v
     else if (k.startsWith('follows.') && PLATFORMS.includes(k.slice(8) as Platform)) follows[k.slice(8) as Platform] = v as Channel[]
   }
-  return { settings, muted, follows, ytPlaylists }
+  return { settings, muted, follows, ytPlaylists, wallpapers }
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -285,6 +306,7 @@ export interface FieldPatch {
   muted?: string[]
   follows?: SyncedData['follows']
   ytPlaylists?: ImportedPlaylist[]
+  wallpapers?: SyncedWallpapers
 }
 
 /** Field values to store values (settings as a patch, follows per platform). */
@@ -293,6 +315,7 @@ export function fieldsToPatch(values: Record<string, unknown>): FieldPatch {
   for (const [k, v] of Object.entries(values)) {
     if (k === 'muted') out.muted = v as string[]
     else if (k === 'ytPlaylists') out.ytPlaylists = v as ImportedPlaylist[]
+    else if (k === 'wallpapers') out.wallpapers = v as SyncedWallpapers
     else if (k.startsWith('settings.') && (SYNCED_SETTINGS as readonly string[]).includes(k.slice(9))) out.settings = { ...out.settings, [k.slice(9)]: v }
     else if (k.startsWith('follows.') && PLATFORMS.includes(k.slice(8) as Platform)) out.follows = { ...out.follows, [k.slice(8)]: v as Channel[] }
   }
@@ -379,7 +402,7 @@ export function noteStoreChange(
   current: { data: SyncedData; watchLater: SavedItem[] },
   now: number
 ): boolean {
-  if (key === 'settings' || key === 'muted' || key === 'follows' || key === 'ytPlaylists' || key === 'watchLater') {
+  if (key === 'settings' || key === 'muted' || key === 'follows' || key === 'ytPlaylists' || key === 'wallpapers' || key === 'watchLater') {
     const before = {
       data: { ...current.data, ...(key === 'watchLater' ? {} : { [key]: prev }) } as SyncedData,
       watchLater: key === 'watchLater' ? (prev as SavedItem[]) : current.watchLater

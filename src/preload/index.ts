@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { LinuxPad } from '@shared/linuxPads'
-import type { Api, AppState, CastStatus, ChannelPageData, ShortcutAction } from '@shared/types'
+import type { Api, AppState, CastStatus, ChannelPageData, ShortcutAction, WallpaperState } from '@shared/types'
 
 function subscribe<T>(channel: string, cb: (v: T) => void): () => void {
   const handler = (_: IpcRendererEvent, v: T): void => cb(v)
@@ -51,6 +51,9 @@ const api: Api = {
   keepAwake: (on) => ipcRenderer.send('keep-awake', on),
   onGpuGone: (cb) => subscribe<void>('gpu-gone', cb),
   onReloadStream: (cb) => subscribe<void>('reload-stream', cb),
+  getWallpapers: () => ipcRenderer.invoke('wallpapers-get'),
+  setWallpapers: (w, adopt) => ipcRenderer.invoke('wallpapers-set', w, adopt),
+  onWallpapers: (cb) => subscribe<WallpaperState>('wallpapers', cb),
   setFullScreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
   playerClosed: () => ipcRenderer.invoke('player-closed'),
   launchBigPicture: () => ipcRenderer.invoke('launch-big-picture'),
