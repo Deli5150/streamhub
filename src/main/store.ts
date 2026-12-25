@@ -61,12 +61,31 @@ function load(): Data {
   return data
 }
 
-function save(): void {
+/** How long to wait before trying again after a save failed (the disk was full, say). */
+const RETRY_SAVE_MS = 30_000
+
+function save(delay = 200): void {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
-    fs.mkdirSync(path.dirname(file()), { recursive: true })
-    fs.writeFileSync(file(), JSON.stringify(data, null, 2))
-  }, 200)
+    saveTimer = null
+    // Written next to it and then swapped in, so a failed write (a full disk) never leaves a cut-off
+    // file: the last good one stays until a whole new one is written. Everything is still in memory,
+    // so a failed save is only tried again later, never an error.
+    const tmp = `${file()}.tmp`
+    try {
+      fs.mkdirSync(path.dirname(file()), { recursive: true })
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 2))
+      fs.renameSync(tmp, file())
+    } catch (e) {
+      console.error('[store] couldn’t save, trying again in 30 s:', (e as Error).message)
+      try {
+        fs.rmSync(tmp, { force: true })
+      } catch {
+        // Nothing to clean up.
+      }
+      if (!saveTimer) save(RETRY_SAVE_MS)
+    }
+  }, delay)
 }
 
 export const store = {

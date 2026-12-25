@@ -112,6 +112,27 @@ export const emit = (): void => {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('state', s)
 }
 
+/** Opens the main window again once it's been closed (StreamHub keeps running in the menu bar or tray). */
+let reopenMain: (() => BrowserWindow) | null = null
+export const setMainWindowOpener = (open: () => BrowserWindow): void => {
+  reopenMain = open
+}
+
+/** Shows the main window (opening it again if it was closed) with the channel `key` open. */
+function openChannelInMain(key: string): void {
+  if (win && !win.isDestroyed()) {
+    showMainWindow()
+    win.webContents.send('open-channel', key)
+    return
+  }
+  const w = reopenMain?.()
+  if (!w) return
+  // A new window's page listens for this once it has started.
+  w.webContents.once('did-finish-load', () => {
+    setTimeout(() => !w.isDestroyed() && w.webContents.send('open-channel', key), 1000)
+  })
+}
+
 export const showMainWindow = (): void => {
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
@@ -151,12 +172,7 @@ function notifyLive(l: LiveInfo): void {
   const ch = channels().find((c) => c.key === l.key)
   if (!ch) return
   const n = new Notification({ title: `${ch.displayName} is live`, body: l.title || 'Started streaming', silent: false })
-  n.on('click', () => {
-    if (!win) return
-    win.show()
-    win.focus()
-    win.webContents.send('open-channel', l.key)
-  })
+  n.on('click', () => openChannelInMain(l.key))
   n.show()
 }
 
@@ -443,8 +459,7 @@ export const actions = {
     const ch = channels().find((c) => c.key === key)
     if (!ch) return
     if (getSettings().menubar.openInBrowser) return void shell.openExternal(channelPageUrl(ch))
-    showMainWindow()
-    win?.webContents.send('open-channel', key)
+    openChannelInMain(key)
   },
 
   saved: {

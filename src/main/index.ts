@@ -5,7 +5,7 @@ import { PLATFORMS, channelKey, type Channel, type ChatTarget, type MediaCategor
 import { setupAppMenu } from './appMenu'
 import { flushCookies, startSessionKeeper } from './sessionKeeper'
 import { captureLog, recentLog } from './log'
-import { actions, emit, pollSignedOutMembers, setPhoneSignIn, showMainWindow, start, state } from './hub'
+import { actions, emit, pollSignedOutMembers, setMainWindowOpener, setPhoneSignIn, showMainWindow, start, state } from './hub'
 import { cleanSaved } from './watchLater'
 import { store } from './store'
 import { startLinuxPads } from './linuxPads'
@@ -420,6 +420,11 @@ app.whenReady().then(() => {
   })
   app.on('activate', () => {
     if (!mainWindow) start(createWindow())
+  })
+  setMainWindowOpener(() => {
+    const w = createWindow()
+    start(w)
+    return w
   })
 })
 
