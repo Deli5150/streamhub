@@ -2,6 +2,13 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.6-beta.1]
+
+### Fixed
+
+- **No more "A JavaScript error occurred" when your disk is full.** StreamHub showed this error each time it saved your settings while the disk had no space left. Now it keeps your changes and saves them once there's space again. A save that fails also no longer risks cutting your saved data short.
+- **Clicking a "… is live" notification after closing StreamHub's window works.** It showed "Object has been destroyed" instead. Now it opens the window again with that channel. Picking a channel in the menu bar popup with the window closed does the same.
+
 ## [2.0.5]
 
 Everything from the 2.0.5 betas, for everyone.
