@@ -7,7 +7,8 @@ import { groupOf } from '../lib/combined'
 import { progressFraction, progressKey, resumePosition, useVodProgress, withStartTime } from '../lib/vodProgress'
 import { ChaptersButton, useChapters } from './Chapters'
 import { addToQueue, useQueue } from '../lib/queue'
-import { savedVideo } from '../lib/watchLater'
+import { savedVideo, savedVodId } from '../lib/watchLater'
+import { SavedBadges } from './SavedBadges'
 import { errorMessage, useUi } from '../store'
 import { ChannelAvatar } from './ChannelAvatar'
 import { useChannelMenu } from './channelMenu'
@@ -698,6 +699,7 @@ function MediaGrid({
           <button key={m.id} type="button" onClick={() => onPlay(m)} onContextMenu={(e) => onContextMenu(e, m)} className="group flex flex-col gap-2 text-left outline-none">
             <div className={`relative ${aspect} w-full overflow-hidden rounded-lg bg-control-subtle ring-1 ring-separator transition-shadow group-hover:ring-secondary`}>
               <Thumbnail src={m.thumbnail} />
+              <SavedBadges id={savedVodId(platform, m.id)} />
               <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30">
                 <span className="flex size-11 items-center justify-center rounded-full bg-black/60 opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100">
                   <PlayIcon className="ml-0.5 size-5 fill-white text-white" />

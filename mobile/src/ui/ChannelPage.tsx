@@ -12,7 +12,7 @@ import { groupOf } from '../../../src/renderer/src/lib/combined'
 import { onChannelPage } from '../lib/channelPages'
 import { addToQueue, useQueue } from '../lib/queue'
 import { actions, useApp } from '../lib/hub'
-import { progressFraction, progressKey, resumePosition, savedVideo, useVodProgress } from '../lib/ui'
+import { progressFraction, progressKey, resumePosition, savedVideo, savedVodId, useVodProgress } from '../lib/ui'
 import { openChannel, openChannelMenu } from './channelMenu'
 import { Avatar, Button, centered, Chip, EmptyState, IconButton, PlatformChip, Thumbnail } from './components'
 import { Icon } from './Icon'
@@ -580,9 +580,29 @@ const MediaCard = memo(function MediaCard({
 }): React.JSX.Element {
   const c = useColors()
   const fraction = useVodProgress((s) => progressFraction(s.entries, progressKey(platform, item.id)))
+  // Badges for a video that's in your queue and/or Watch Later playlist.
+  const savedId = savedVodId(platform, item.id)
+  const saved = useApp((s) => s.app?.watchLater.some((i) => i.id === savedId) ?? false)
+  const queued = useQueue((s) => s.items.some((i) => i.id === savedId))
   return (
     <Pressable onPress={() => onPlay(item)} onLongPress={() => onMenu(item)} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]} accessibilityRole="button">
       <Thumbnail uri={item.thumbnail} style={portrait ? { aspectRatio: 9 / 16 } : undefined}>
+        {saved || queued ? (
+          <View style={styles.savedBadges} pointerEvents="none">
+            {queued ? (
+              <View style={[styles.savedBadge, { backgroundColor: '#000c' }]}>
+                <Icon name="list" size={11} color="#fff" />
+                <Text style={styles.durationText}>Queued</Text>
+              </View>
+            ) : null}
+            {saved ? (
+              <View style={[styles.savedBadge, { backgroundColor: c.accent }]}>
+                <Icon name="bookmark" size={11} color={c.onAccent} />
+                <Text style={[styles.durationText, { color: c.onAccent }]}>Saved</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {item.durationText ? (
           <View style={styles.duration}>
             <Text style={styles.durationText}>{item.durationText}</Text>
@@ -632,6 +652,8 @@ const styles = StyleSheet.create({
   avatar: { position: 'absolute', left: 16, bottom: -36, borderRadius: 999, padding: 3, backgroundColor: '#0000' },
   playingBar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   duration: { position: 'absolute', right: 6, bottom: 6, backgroundColor: '#000b', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  savedBadges: { position: 'absolute', left: 6, top: 6, flexDirection: 'row', gap: 4 },
+  savedBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   durationText: { color: '#fff', fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: '#fff4' },
   progress: { height: 3, backgroundColor: '#eb0400' },

@@ -2,6 +2,19 @@
 
 What changed in each version of StreamHub. Each version's downloads are on its [GitHub Release](../../releases).
 
+## [2.0.6]
+
+Everything from 2.0.6-beta.1, for everyone, plus:
+
+### New
+
+- **See which past videos you've saved or queued.** On a channel's page, a video that's in your queue shows a "Queued" badge on its thumbnail, and one that's in your Watch Later playlist shows "Saved". The badges come and go as you add and remove videos. This works in StreamHub's usual view, in Big Picture mode and on your phone.
+
+### Fixed
+
+- **No more "A JavaScript error occurred" when your disk is full.** StreamHub showed this error each time it saved your settings while the disk had no space left. Now it keeps your changes and saves them once there's space again. A save that fails also no longer risks cutting your saved data short.
+- **Clicking a "… is live" notification after closing StreamHub's window works.** It showed "Object has been destroyed" instead. Now it opens the window again with that channel. Picking a channel in the menu bar popup with the window closed does the same.
+
 ## [2.0.6-beta.1]
 
 ### Fixed

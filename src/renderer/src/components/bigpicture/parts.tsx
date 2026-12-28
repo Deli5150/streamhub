@@ -6,6 +6,7 @@ import type { NewSavedItem } from '../../lib/watchLater'
 import { formatViewers } from '../../store'
 import { ChannelAvatar } from '../ChannelAvatar'
 import { PLATFORM_META } from '../platform'
+import { SavedBadges } from '../SavedBadges'
 import { Thumbnail } from '../Thumbnail'
 
 // Building blocks of Big Picture mode: focusable tiles (they grow and get a white outline when
@@ -124,6 +125,7 @@ export function VideoCard({
   onPress,
   onFocus,
   menu,
+  hideBadge,
   size = 'md'
 }: {
   id: string
@@ -142,6 +144,8 @@ export function VideoCard({
   onFocus?(): void
   /** Y (or right-click) opens a menu for it. */
   menu?: CardMenu
+  /** In the Watch Later or queue list, leave out that list's own badge. */
+  hideBadge?: 'saved' | 'queued'
   size?: 'md' | 'lg'
 }): React.JSX.Element {
   useEffect(() => {
@@ -173,6 +177,7 @@ export function VideoCard({
             LIVE{viewers !== undefined && <span className="font-semibold tabular-nums">· {formatViewers(viewers)}</span>}
           </span>
         )}
+        {!live && menu?.item.kind === 'vod' && <SavedBadges id={menu.item.id} large hide={hideBadge} className="absolute top-3 left-3" />}
         {badge && <span className="absolute right-3 bottom-3 rounded-md bg-black/75 px-2 py-0.5 text-[14px] font-semibold text-white tabular-nums">{badge}</span>}
         {platforms && platforms.length > 0 && <PlatformChips platforms={platforms} className="absolute top-3 right-3" />}
         {progress != null && progress > 0 && (

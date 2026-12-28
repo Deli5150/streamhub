@@ -379,6 +379,7 @@ function ListTab({ source }: { source: 'watchLater' | 'queue' }): React.JSX.Elem
             progress={item.media ? progressFraction(entries, progressKey(item.platform, item.media.id)) : null}
             onPress={() => push({ kind: 'list', source, index })}
             menu={{ item, title: savedTitle(item) }}
+            hideBadge={source === 'watchLater' ? 'saved' : 'queued'}
           />
         )
       })}
